@@ -44,6 +44,53 @@ TEST_CASE ("A saved session restores every parameter in a new instance")
     CHECK (value (restored, limiter1::parameters::globalBypassId) == 1.0f);
 }
 
+TEST_CASE ("The editor's view (Compact, the tray, the loudness meter) is saved with the session, and loudness pauses unsaved")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor saved;
+    CHECK (saved.loudnessShown());
+    CHECK_FALSE (saved.trayOpen());
+    CHECK (saved.session().view() == plugkit::ui::Session::View::full);
+    saved.setTrayOpen (true);
+    saved.setLoudnessShown (false);
+    saved.session().setView (plugkit::ui::Session::View::compact);
+    REQUIRE (saved.canPauseLoudness());
+    saved.pauseLoudness (true);
+    CHECK (saved.loudnessPaused());
+    juce::MemoryBlock state;
+    saved.getStateInformation (state);
+
+    host::TemporaryProcessor restored;
+    restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    CHECK (restored.trayOpen());
+    CHECK_FALSE (restored.loudnessShown());
+    CHECK (restored.session().view() == plugkit::ui::Session::View::compact);
+    CHECK_FALSE (restored.loudnessPaused());
+
+    // A session from before the Loudness toggle shows the loudness meter.
+    host::TemporaryProcessor fresh;
+    juce::MemoryBlock plain;
+    fresh.getStateInformation (plain);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (plain.getData(), static_cast<int> (plain.getSize()));
+    REQUIRE (xml != nullptr);
+    xml->removeAttribute ("loudness");
+    juce::MemoryBlock older;
+    juce::AudioProcessor::copyXmlToBinary (*xml, older);
+    restored.setStateInformation (older.getData(), static_cast<int> (older.getSize()));
+    CHECK (restored.loudnessShown());
+}
+
+TEST_CASE ("The Full view opens at 1060 x 640 and resizes; the Compact view is 960 x 520 and doesn't")
+{
+    using limiter1::PluginProcessor;
+    CHECK (PluginProcessor::window.defaultSize == juce::Point<int> { 1060, 640 });
+    CHECK (PluginProcessor::window.minimum.x >= 960);
+    CHECK (PluginProcessor::window.maximum.x > PluginProcessor::window.defaultSize.x);
+    CHECK (PluginProcessor::compactWindow.defaultSize == juce::Point<int> { 960, 520 });
+    CHECK (PluginProcessor::compactWindow.minimum == PluginProcessor::compactWindow.defaultSize);
+    CHECK (PluginProcessor::compactWindow.maximum == PluginProcessor::compactWindow.defaultSize);
+}
+
 TEST_CASE ("A state of another plugin's type changes nothing")
 {
     const juce::ScopedJuceInitialiser_GUI juce;

@@ -71,10 +71,11 @@ public:
     // Version 1 is the parameters' state with its version; version 2 adds A/B Compare.
     static constexpr int stateVersion = 2;
     // The window's logical size (as at 100% UI Scale), and its limits: at the minimum the header's groups fit.
-    static constexpr plugkit::ui::Session::Window window { { 1200, 760 }, { 960, 600 }, { 2560, 1600 } };
-    // The Compact view's (plugkit's Full and Compact views, picked in the UI Scale menu): Gain, Ceiling and Inflate as big
-    // knobs and the meters, at one size.
-    static constexpr plugkit::ui::Session::Window compactWindow { { 760, 470 }, { 760, 470 }, { 760, 470 } };
+    // The Full view's (the spec's 1060 x 640, resizable): the waveform, the meter column and the Advanced tray.
+    static constexpr plugkit::ui::Session::Window window { { 1060, 640 }, { 960, 580 }, { 2560, 1600 } };
+    // The Compact view's (plugkit's Full and Compact views, picked in the bottom bar or the UI Scale menu): the strip of
+    // controls over the horizontal meters, at one size, 960 x 520.
+    static constexpr plugkit::ui::Session::Window compactWindow { { 960, 520 }, { 960, 520 }, { 960, 520 } };
 
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
@@ -115,6 +116,11 @@ public:
     bool trayOpen() const { return tray.load(); }
     void setTrayOpen (bool open) { tray.store (open); }
 
+    // Whether the Full view shows its loudness meter (the Loudness toggle under the meters): the editor's view too, saved
+    // with the session the same way, shown unless a session says otherwise. Any thread.
+    bool loudnessShown() const { return loudnessColumn.load(); }
+    void setLoudnessShown (bool shown) { loudnessColumn.store (shown); }
+
     // The loudest Short-term loudness since the loudness last restarted, in LUFS (minus infinity before one). Any
     // thread.
     double loudestShortTermLufs() const { return loudestShortTerm.load(); }
@@ -134,6 +140,11 @@ public:
     plugkit::loudness::Reading readLoudness() override;
     void restartLoudness() override;
     double loudnessTargetLufs() const override;
+    // The Loudness Panel's pause: the Tap holds every reading until it goes on. Like Unity and Delta, never saved: a
+    // restored session or a new instance measures. Any thread.
+    bool canPauseLoudness() const override { return true; }
+    void pauseLoudness (bool paused) override { loudness.setPaused (paused); }
+    bool loudnessPaused() const override { return loudness.isPaused(); }
 
 private:
     void play (juce::AudioBuffer<float>& buffer, bool hostBypassed);
@@ -154,7 +165,7 @@ private:
     plugkit::loudness::Reading shownLoudness;
     std::atomic<double> loudestShortTerm { plugkit::loudness::silence };
     std::atomic<bool> loudestRestartAsked { false };
-    std::atomic<bool> advanced { false }, tray { false };
+    std::atomic<bool> advanced { false }, tray { false }, loudnessColumn { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };
