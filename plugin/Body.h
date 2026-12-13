@@ -100,7 +100,7 @@ private:
     // Follows the processor: the heroes' readings, what is greyed, the Quality group's latency, the State Light's Gain
     // Reduction, and the advanced row a restored session opens or closes.
     void tick (double seconds) override;
-    staple::LabelledKnob& addKnob (const juce::String& parameterId, const juce::String& label);
+    staple::LabelledKnob& addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& help);
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // The advanced row's widths: each group's natural width, left to right.
     std::vector<int> groupWidths();

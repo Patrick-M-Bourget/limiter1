@@ -135,7 +135,7 @@ TEST_CASE ("Output Gain lowers the limited output, so the Ceiling still holds")
     Settings settings;
     settings.gainDb = 12.0;
     settings.truePeak = false;
-    settings.outputGainDb = -6.0;
+    settings.output.gainDb = -6.0;
     limiter1::Engine engine;
     engine.setSettings (settings);
     engine.prepare (48000.0, blockSize, 2);

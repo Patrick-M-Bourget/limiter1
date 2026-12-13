@@ -1,6 +1,6 @@
 // limiter1's host parameters (the spec's Controls): every one the spec lists, each with its range and default; True
-// Peak, Oversampling and Lookahead, which change the latency, can't be automated; and Output Gain only cuts, so the
-// Ceiling holds after it.
+// Peak, Oversampling and Lookahead, which change the latency, can't be automated; and the Output section is plugkit's
+// and eq1's, Output Gain -inf to +36 dB.
 
 #include "Parameters.h"
 #include "TemporaryProcessor.h"
@@ -47,7 +47,8 @@ TEST_CASE ("Every control the spec lists is a host parameter, with the spec's ra
                                                    Expected { ids::inflateEffectId, 0.0f, 100.0f, 0.0f },
                                                    Expected { ids::inflateCurveId, -50.0f, 50.0f, 0.0f },
                                                    Expected { ids::clipId, 0.0f, 6.0f, 0.0f },
-                                                   Expected { ids::outputGainId, -24.0f, 0.0f, 0.0f } })
+                                                   Expected { ids::outputGainId, -80.0f, 36.0f, 0.0f },
+                                                   Expected { ids::outputPanId, -100.0f, 100.0f, 0.0f } })
     {
         CAPTURE (id);
         const auto it = all.find (id);
@@ -58,7 +59,8 @@ TEST_CASE ("Every control the spec lists is a host parameter, with the spec's ra
         CHECK_THAT (it->second->convertFrom0to1 (it->second->getDefaultValue()), WithinAbs (fallback, 1.0e-4));
     }
     for (const auto* id : { ids::styleId, ids::targetId, ids::autoReleaseId, ids::truePeakId, ids::oversamplingId, ids::ditherId,
-                            ids::noiseShapingId, ids::dcFilterId, ids::globalBypassId })
+                            ids::noiseShapingId, ids::dcFilterId, ids::autoGainId, ids::panModeId, ids::phaseInvertId,
+                            ids::globalBypassId })
     {
         CAPTURE (id);
         CHECK (all.count (id) == 1);

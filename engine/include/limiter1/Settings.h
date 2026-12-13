@@ -4,6 +4,7 @@
 // the audio thread. Plain C++, as the whole Engine is. Each control is the spec's (the limiter1 spec, Controls).
 
 #include "plugkit/Dither.h"
+#include "plugkit/OutputStage.h"
 #include "plugkit/Oversampling.h"
 #include "plugkit/TwoStageLimiter.h"
 
@@ -31,8 +32,6 @@ inline constexpr ParameterRange lookahead { 0.0, 5.0 };       // ms
 inline constexpr ParameterRange inflateEffect { 0.0, 100.0 }; // %
 inline constexpr ParameterRange inflateCurve { -50.0, 50.0 };
 inline constexpr ParameterRange clip { 0.0, 6.0 }; // dB, 0 is off
-// Output Gain, in dB: the suite's footer control, here only ever a cut, so the Ceiling still holds after it.
-inline constexpr ParameterRange outputGain { -24.0, 0.0 };
 } // namespace parameterRanges
 
 using Style = plugkit::dynamics::LimiterStyle;
@@ -94,8 +93,13 @@ struct Settings
     DitherDepth dither = DitherDepth::off;
     NoiseShaping noiseShaping = NoiseShaping::light;
     bool dcFilter = true;
-    // Footer.
-    double outputGainDb = 0.0;
+    // The Output section, plugkit's and eq1's, last of all (plugkit's OutputStage): Output Gain (-infinity to +36 dB),
+    // Output Pan, Pan Mode and Phase Invert. Output Gain over 0 dB, or a pan in M/S, can take peaks over the Ceiling:
+    // the Ceiling holds what the limiter puts out, before the Output section.
+    plugkit::OutputSettings output;
+    // Auto Gain: the output brought back to the input's loudness, as plugkit's MeasuredAutoGain measures it, with
+    // Output Gain a trim on top.
+    bool autoGain = false;
     // Global Bypass, or the host's bypass: the input plays as it is, delayed by the latency so switching lines up.
     bool globalBypass = false;
     // The graph's pills, held by no host parameter and never saved.

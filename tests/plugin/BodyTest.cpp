@@ -9,6 +9,8 @@
 #include "TemporaryProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 
+#include "plugkit/ui/staple/Help.h"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -221,7 +223,8 @@ TEST_CASE ("The footer's Advanced opens the advanced row in four groups, kept wi
         CHECK (knob.isShowing());
         // Above Gain, Ceiling and Inflate.
         CHECK (knob.getBottom() <= body.gainControl().getY());
-        CHECK (knob.hintText().isEmpty());
+        // What it does is its help, for the help strip under the footer.
+        CHECK (staple::helpTextOf (knob).isNotEmpty());
     }
     for (juce::Component* c : { static_cast<juce::Component*> (&body.autoReleaseButton()), static_cast<juce::Component*> (&body.truePeakButton()),
                                 static_cast<juce::Component*> (&body.oversamplingSelector()), static_cast<juce::Component*> (&body.ditherSelector()),

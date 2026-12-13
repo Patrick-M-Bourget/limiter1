@@ -3,6 +3,8 @@
 #include "TemporaryProcessor.h"
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/HeaderBar.h"
+#include "plugkit/ui/HelpStrip.h"
+#include "plugkit/ui/staple/Help.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -50,6 +52,47 @@ TEST_CASE ("The Output readout reads Output Gain, and greys out under Global Byp
     host.set (limiter1::parameters::globalBypassId, 1.0f);
     host.settleUntil ([&] { return output.isNotApplied(); });
     CHECK (output.isNotApplied());
+}
+
+TEST_CASE ("The Output readout opens eq1's output popover, over the Output section's host parameters")
+{
+    Editor host;
+    auto& editor = dynamic_cast<limiter1::PluginEditor&> (*host.editor);
+    auto& output = editor.footer().outputReadout();
+    auto& popover = editor.footer().outputPopover();
+    CHECK_FALSE (popover.isOpen());
+    CHECK_FALSE (popover.hasMeterToggle());
+    output.onClick();
+    REQUIRE (popover.isOpen());
+    for (const auto* title : { "Output Gain", "Output Pan" })
+    {
+        CAPTURE (title);
+        CHECK (harness::findChild<juce::Component> (popover, [title] (juce::Component& c) { return c.getTitle() == title; }) != nullptr);
+    }
+
+    // Output Gain reaches +36 dB, eq1's range, and its bottom reads -inf.
+    host.set (limiter1::parameters::outputGainId, 36.0f);
+    host.settleUntil ([&] { return output.getButtonText() == plugkit::ui::outputReadoutText (36.0, plugkit::ui::outputGainSilentDb); });
+    CHECK (output.getButtonText() == plugkit::ui::outputReadoutText (36.0, plugkit::ui::outputGainSilentDb));
+    host.set (limiter1::parameters::outputGainId, plugkit::ui::outputGainSilentDb);
+    host.settleUntil ([&] { return output.getButtonText() == plugkit::ui::outputReadoutText (-80.0, plugkit::ui::outputGainSilentDb); });
+    CHECK (output.getButtonText() == plugkit::ui::outputReadoutText (-80.0, plugkit::ui::outputGainSilentDb));
+}
+
+TEST_CASE ("Every knob's name is under it, and what it does shows in the help strip under the footer")
+{
+    Editor host;
+    auto& editor = dynamic_cast<limiter1::PluginEditor&> (*host.editor);
+    auto& strip = editor.helpStrip();
+    CHECK (strip.isVisible());
+    CHECK (strip.getY() > editor.footer().getBottom());
+    auto& gain = host.showing<staple::Knob> ("Gain");
+    CHECK (staple::helpAt (&gain).text == "How much louder");
+    CHECK (staple::helpAt (&gain).title == "Gain");
+    auto& ceiling = host.showing<staple::Knob> ("Ceiling");
+    CHECK (staple::helpAt (&ceiling).text == "Highest peak out");
+    strip.showHelpOf (&ceiling);
+    CHECK (strip.shown().text == "Highest peak out");
 }
 
 TEST_CASE ("The footer starts with Global Bypass, Bypassed beside it while on")

@@ -36,12 +36,15 @@ void Engine::prepare (double newSampleRate, int maximumBlockSize, int numChannel
     runPosition = 0;
 
     const double glide = plugkit::glideTimeConstantSeconds * sampleRate;
-    for (auto* smoother : { &dcShare, &outputGain, &bypassShare })
+    for (auto* smoother : { &dcShare, &bypassShare })
         smoother->configure (glide, 1.0e-6);
 
     dcBlocker.prepare (channels, sampleRate, dcFilterHz);
     limiter.prepare (sampleRate, channels, std::max (maximumBlockSize, plugkit::runSamples), current.limiter());
     dither.prepare (sampleRate, channels);
+    output.prepare (sampleRate, channels);
+    autoGain.prepare (sampleRate, channels, channels);
+    autoGainNow.store (0.0, std::memory_order_relaxed);
 
     const int mostLatency = plugkit::dynamics::TwoStageLimiter::latencySamples (
         sampleRate, Oversampling::x8, plugkit::dynamics::TwoStageLimiter::mostLookaheadMs, true);
@@ -69,9 +72,14 @@ void Engine::apply (bool snap)
     using plugkit::dynamics::glideTo;
     glideTo (dcShare, current.dcFilter ? 1.0 : 0.0, snap);
     limiter.set (current.limiter(), snap);
-    glideTo (outputGain, plugkit::decibelsToGain (std::clamp (current.outputGainDb, parameterRanges::outputGain.low, parameterRanges::outputGain.high)), snap);
+    applyOutput (snap);
     dither.set (current.dither, current.noiseShaping);
     glideTo (bypassShare, current.globalBypass ? 1.0 : 0.0, snap);
+}
+
+void Engine::applyOutput (bool snap)
+{
+    output.setSettings (current.output, current.autoGain ? autoGain.correctionDb() : 0.0, snap);
 }
 
 double Engine::tailSecondsFor (const Settings& settings)
@@ -93,6 +101,9 @@ void Engine::process (AudioBlock block)
     // detector, one would make every sample after it NaN.
     plugkit::silenceNonFinite (block);
     const int count = std::min (block.numChannels, channels);
+    // Auto Gain follows each piece: the input as it arrives, against the limiter's output (processPiece). The new
+    // correction goes to the Output section once a block.
+    applyOutput (false);
     for (int start = 0; start < block.numSamples;)
     {
         const int n = std::min (plugkit::runSamples - runPosition, block.numSamples - start);
@@ -107,6 +118,10 @@ void Engine::process (AudioBlock block)
 void Engine::processPiece (AudioBlock piece)
 {
     const int n = piece.numSamples;
+    // Auto Gain measures while Global Bypass is off, so a bypassed stretch never moves its correction.
+    const bool measuring = ! current.globalBypass;
+    if (measuring)
+        autoGain.measureInput ({ piece.channels, piece.numChannels, n });
 
     // The reference Global Bypass plays: the input as it arrived, delayed by the latency.
     std::array<float*, maxChannels> referencePointers { reference[0].data(), reference[1].data() };
@@ -148,12 +163,12 @@ void Engine::processPiece (AudioBlock piece)
             peak = std::max (peak, std::abs (piece.channels[ch][i]));
     }
 
-    for (int i = 0; i < n; ++i)
+    if (measuring)
     {
-        const auto g = static_cast<float> (outputGain.next());
-        for (int ch = 0; ch < piece.numChannels; ++ch)
-            piece.channels[ch][i] *= g;
+        autoGain.measureOutput ({ piece.channels, piece.numChannels, n });
+        autoGainNow.store (autoGain.correctionDb(), std::memory_order_relaxed);
     }
+    output.process (piece);
     dither.process (piece.channels, piece.numChannels, n);
     plugkit::crossfade (bypassShare, piece, { referenceBlock.channels, referenceBlock.numChannels, n });
 

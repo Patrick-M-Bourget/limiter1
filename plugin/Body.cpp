@@ -4,6 +4,7 @@
 #include "limiter1/Engine.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Layout.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -28,6 +29,15 @@ namespace
 {
 // The sample rate the latency is told in before the host has given one.
 constexpr double assumedSampleRate = 48000.0;
+
+// What a control does, for the help strip, where the same control shows in two places (its knob in the advanced row
+// and its slide-out panel).
+const char* const curveHelp = "Where Inflate adds its fullness, low or high in level";
+const char* const clipHelp = "How much of the peaks it clips before it limits";
+const char* const attackHelp = "How fast it grabs a peak";
+const char* const releaseHelp = "How fast it lets go";
+const char* const lookaheadHelp = "How far ahead it sees a peak coming";
+const char* const truePeakHelp = "Holds the peaks between samples under the Ceiling too";
 
 juce::String gainText (double db) { return valueText::signedDb (db); }
 
@@ -99,24 +109,25 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
         const auto name = parameter (id).getName (64);
         hero->knob().setName (name);
         hero->knob().setTitle (name);
-        hero->knob().setTooltip (hero->hintText());
     }
 
-    curveKnob = &addKnob (ids::inflateCurveId, "Curve");
-    clipKnob = &addKnob (ids::clipId, "Clip");
-    attackKnob = &addKnob (ids::attackId, "Attack");
-    releaseKnob = &addKnob (ids::releaseId, "Release");
-    transientLinkKnob = &addKnob (ids::transientLinkId, "Transient Link");
-    releaseLinkKnob = &addKnob (ids::releaseLinkId, "Release Link");
-    lookaheadKnob = &addKnob (ids::lookaheadId, "Lookahead");
+    curveKnob = &addKnob (ids::inflateCurveId, "Curve", curveHelp);
+    clipKnob = &addKnob (ids::clipId, "Clip", clipHelp);
+    attackKnob = &addKnob (ids::attackId, "Attack", attackHelp);
+    releaseKnob = &addKnob (ids::releaseId, "Release", releaseHelp);
+    transientLinkKnob = &addKnob (ids::transientLinkId, "Transient Link", "How much the two channels share their fast limiting");
+    releaseLinkKnob = &addKnob (ids::releaseLinkId, "Release Link", "How much the two channels share their slow limiting");
+    lookaheadKnob = &addKnob (ids::lookaheadId, "Lookahead", lookaheadHelp);
 
     // Auto, under Release's reading, and True Peak: compact pills, as the suite's helpers are.
-    for (auto [pill, id, tip] : { std::tuple { &autoRelease, ids::autoReleaseId, "Auto Release: Release follows the music" },
-                                  std::tuple { &truePeak, ids::truePeakId, "True Peak: hold the peaks between samples under the Ceiling too" } })
+    // What each control does shows in the help strip under the footer (staple::setHelp), as every knob's hint does, so
+    // nothing in the body pops up a tooltip of its own.
+    for (auto [pill, title, help] : { std::tuple { &autoRelease, "Auto Release", "Release follows the music" },
+                                      std::tuple { &truePeak, "True Peak", truePeakHelp } })
     {
         pill->setCompact (std::nullopt);
         pill->setClickingTogglesState (true);
-        pill->setTooltip (tip);
+        staple::setHelp (*pill, help, title);
         addChildComponent (*pill);
     }
     autoReleaseAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::autoReleaseId), autoRelease);
@@ -156,20 +167,20 @@ void Body::setUpPanels()
     // Ceiling's panel: how it catches the peaks.
     auto& lookahead = ceilingSlideOut.threshold();
     describeFader (lookahead, parameter (ids::lookaheadId), [] (double ms) { return valueText::time (ms); });
-    lookahead.setTooltip ("Lookahead: how far ahead it sees a peak coming");
+    staple::setHelp (lookahead, lookaheadHelp, "Lookahead");
     lookaheadFaderAttachment = std::make_unique<staple::ThresholdAttachment> (lookahead, parameter (ids::lookaheadId), nullptr, edits);
-    for (auto [knob, id, tip] : { std::tuple { &ceilingSlideOut.firstKnob(), ids::attackId, "Attack: how fast it grabs" },
-                                  std::tuple { &ceilingSlideOut.secondKnob(), ids::releaseId, "Release: how fast it lets go" } })
+    for (auto [knob, id, help] : { std::tuple { &ceilingSlideOut.firstKnob(), ids::attackId, attackHelp },
+                                   std::tuple { &ceilingSlideOut.secondKnob(), ids::releaseId, releaseHelp } })
     {
         knob->setBipolar (false);
         knob->setTitle (parameter (id).getName (64));
-        knob->setTooltip (tip);
+        staple::setHelp (*knob, help);
     }
     panelAttackAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::attackId), ceilingSlideOut.firstKnob());
     panelReleaseAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::releaseId), ceilingSlideOut.secondKnob());
     panelTruePeak.setCompact (std::nullopt);
     panelTruePeak.setClickingTogglesState (true);
-    panelTruePeak.setTooltip ("True Peak: hold the peaks between samples under the Ceiling too");
+    staple::setHelp (panelTruePeak, truePeakHelp, "True Peak");
     panelTruePeakAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::truePeakId), panelTruePeak);
     ceilingSlideOut.setMiddle (&panelTruePeak);
     ceilingSlideOut.setAccentColour (colour::curveMain);
@@ -177,22 +188,22 @@ void Body::setUpPanels()
     // Inflate's panel: Clip over the Gain Reduction, so it shows how much of it the clipper can take; and Curve.
     auto& clip = inflateSlideOut.threshold();
     describeFader (clip, parameter (ids::clipId), [] (double db) { return db <= 0.0 ? juce::String ("Off") : valueText::signedDb (db, { .unit = true }).trimCharactersAtStart ("+"); });
-    clip.setTooltip ("Clip: how much of the peaks it clips before it limits");
+    staple::setHelp (clip, clipHelp, "Clip");
     clip.readLevel = [this] { return gainReduction.shownDb(); };
     clipFaderAttachment = std::make_unique<staple::ThresholdAttachment> (clip, parameter (ids::clipId), nullptr, edits);
     auto& curve = inflateSlideOut.firstKnob();
     curve.setTitle (parameter (ids::inflateCurveId).getName (64));
-    curve.setTooltip ("Curve: where Inflate adds its fullness, low or high in level");
+    staple::setHelp (curve, curveHelp);
     panelCurveAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::inflateCurveId), curve);
     // The panel's second knob has nothing to hold here.
     inflateSlideOut.secondKnob().setVisible (false);
     inflateSlideOut.setAccentColour (colour::curveMain);
 
     for (auto [chevron, slide, panel, tip] :
-         { std::tuple { &ceilingChevron, &ceilingSlide, &ceilingSlideOut, "Lookahead, Attack, Release and True Peak" },
-           std::tuple { &inflateChevron, &inflateSlide, &inflateSlideOut, "Clip and Curve" } })
+         { std::tuple { &ceilingChevron, &ceilingSlide, &ceilingSlideOut, "Opens Lookahead, Attack, Release and True Peak" },
+           std::tuple { &inflateChevron, &inflateSlide, &inflateSlideOut, "Opens Clip and Curve" } })
     {
-        chevron->setTooltip (tip);
+        staple::setHelp (*chevron, tip);
         chevron->setIconSize (14.0f);
         chevron->setRestColour (colour::text3);
         addAndMakeVisible (*chevron);
@@ -240,11 +251,11 @@ juce::RangedAudioParameter& Body::parameter (const juce::String& id)
     return *found;
 }
 
-LabelledKnob& Body::addKnob (const juce::String& parameterId, const juce::String& label)
+LabelledKnob& Body::addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& help)
 {
-    // Name and reading only: the spec's small knobs carry no hint.
+    // Its name under it; its reading in its Knob Readout; its help in the help strip.
     knobs.push_back (std::make_unique<LabelledKnob> (parameter (parameterId), label, smallKnob,
-                                                     [parameterId] (double plain) { return readingOf (parameterId, plain); }));
+                                                     [parameterId] (double plain) { return readingOf (parameterId, plain); }, help));
     addChildComponent (*knobs.back());
     return *knobs.back();
 }
@@ -455,7 +466,7 @@ void Body::resized()
         caption ("Limiting", x = lefts[1]);
         for (auto* k : { attackKnob, releaseKnob, transientLinkKnob, releaseLinkKnob })
             place (k);
-        // Auto, on the line under Release's reading.
+        // Auto, on the line under Release's name.
         autoRelease.setBounds (juce::Rectangle<int> (autoRelease.idealWidth(), PillButton::compactHeight)
                                    .withCentre ({ releaseKnob->getBounds().getCentreX(), knobTop + smallRow + autoLine / 2 }));
         caption ("Quality", x = lefts[2]);
@@ -467,10 +478,12 @@ void Body::resized()
             oversampling.setSize (std::min (column.getWidth(), oversampling.getIdealWidth()), staple::tokens::footer::itemHeight);
             truePeak.setTopLeftPosition (column.getX(), 0);
             oversampling.setTopLeftPosition (column.getX(), 0);
-            const int notesHeight = 2 * LabelledKnob::valueHeight + LabelledKnob::hintHeight;
+            // The latency's line and its note's two lines, at the column's foot.
+            constexpr int latencyLineHeight = 14, noteLineHeight = 12;
+            const int notesHeight = latencyLineHeight + 2 * noteLineHeight;
             placeStacked ({ &truePeak, &oversampling }, column.withTrimmedBottom (notesHeight));
-            latencyArea = { column.getX(), column.getBottom() - notesHeight, column.getWidth(), LabelledKnob::valueHeight };
-            latencyNoteArea = latencyArea.translated (0, LabelledKnob::valueHeight).withHeight (notesHeight - LabelledKnob::valueHeight);
+            latencyArea = { column.getX(), column.getBottom() - notesHeight, column.getWidth(), latencyLineHeight };
+            latencyNoteArea = latencyArea.translated (0, latencyLineHeight).withHeight (2 * noteLineHeight);
         }
         caption ("Finish", x = lefts[3]);
         {
@@ -507,8 +520,9 @@ void Body::resized()
             x += room;
             // The » just right of the knob's name, as eq1's sits over its Gain.
             const int side = staple::tokens::slideOut::icon;
-            const int titleWidth = staple::textWidth (staple::font (staple::tokens::size::fs1, staple::Weight::medium), hero == &ceilingHero ? "Ceiling" : "Inflate");
-            chevron->setBounds (hero->getBounds().getCentreX() + titleWidth / 2 + 6, hero->getY() + (HeroControl::titleHeight - side) / 2, side, side);
+            const int titleWidth = staple::textWidth (staple::readoutValueFont(), hero == &ceilingHero ? "Ceiling" : "Inflate");
+            const int titleLine = hero->getY() + hero->titleTop() + HeroControl::titleHeight / 2;
+            chevron->setBounds (hero->getBounds().getCentreX() + titleWidth / 2 + 6, titleLine - side / 2, side, side);
         }
         x += groupGap;
     }

@@ -29,7 +29,11 @@ TEST_CASE ("Engine does not allocate while processing or taking new settings")
         settings.dither = static_cast<limiter1::DitherDepth> (block % 3);
         settings.noiseShaping = static_cast<limiter1::NoiseShaping> (block % 3);
         settings.dcFilter = block % 4 != 0;
-        settings.outputGainDb = -(block % 25);
+        settings.output.gainDb = (block % 61) - 24.0;
+        settings.output.pan = (block % 5 - 2) / 2.0;
+        settings.output.panMode = static_cast<plugkit::PanMode> (block % 2);
+        settings.output.phaseInvert = block % 6 == 2;
+        settings.autoGain = block % 4 == 1;
         settings.globalBypass = block % 5 == 4;
         settings.unity = block % 9 == 1;
         settings.delta = block % 8 == 3;

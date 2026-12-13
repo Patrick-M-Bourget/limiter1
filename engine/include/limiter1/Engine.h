@@ -7,7 +7,9 @@
 // - DC filter: plugkit's DcBlocker at 10 Hz, its on/off a crossfade (plugkit's Crossfade), so a switch never clicks.
 // - The limiter: plugkit's TwoStageLimiter, which holds Gain, Inflate, Clip, the two stages, the true-peak catch,
 //   Unity and Delta (plugkit/TwoStageLimiter.h).
-// - Output Gain: a cut only (Settings.h), gliding (plugkit's Smoother), so the Ceiling still holds after it.
+// - The Output section: plugkit's OutputStage, eq1's: Output Gain plus Auto Gain, Output Pan in its Pan Mode and Phase
+//   Invert. Auto Gain is plugkit's MeasuredAutoGain, the input as it arrived against the limiter's output, measured
+//   while Global Bypass is off. Output Gain over 0 dB can take peaks over the Ceiling, which holds the limiter's output.
 // - Dither: plugkit's Dither, the last stage that changes a sample; Off passes every sample bit for bit.
 // - Global Bypass: a crossfade to the input as it arrived, delayed by the latency, so the switch lines up.
 //
@@ -22,14 +24,17 @@
 #include "plugkit/AudioBlock.h"
 #include "plugkit/DelayLine.h"
 #include "plugkit/Dither.h"
+#include "plugkit/MeasuredAutoGain.h"
 #include "plugkit/OnePole.h"
 #include "plugkit/OutputLevel.h"
+#include "plugkit/OutputStage.h"
 #include "plugkit/RunGrid.h"
 #include "plugkit/Smoother.h"
 #include "plugkit/TapRing.h"
 #include "plugkit/TwoStageLimiter.h"
 
 #include <array>
+#include <atomic>
 
 namespace limiter1
 {
@@ -42,7 +47,8 @@ struct LevelRecord
 {
     // The limiter's input, after the DC filter and Gain, as a sample peak: what it is asked to hold under the Ceiling.
     double leftInputDb = plugkit::levelFloorDb, rightInputDb = plugkit::levelFloorDb;
-    // The limiter's output, before Output Gain and Dither, as a sample peak: what the Ceiling holds. Under Delta, what
+    // The limiter's output, before the Output section and Dither, as a sample peak: what the Ceiling holds. Under
+    // Delta, what
     // the limiter takes away.
     double leftOutputDb = plugkit::levelFloorDb, rightOutputDb = plugkit::levelFloorDb;
     // The most Gain Reduction in the run: both stages and the catch, and each stage alone.
@@ -89,9 +95,14 @@ public:
     // What Unity takes off now, in dB (0 or less), whether or not Unity is on. Audio thread.
     double unityOffsetDb() const { return limiter.unityOffsetDb(); }
 
+    // Auto Gain's correction now, in dB: what the Output section adds to Output Gain while Auto Gain is on. Any thread.
+    double autoGainDb() const { return autoGainNow.load (std::memory_order_relaxed); }
+
 private:
     // Hands the current settings to every stage, at once with snap.
     void apply (bool snap);
+    // Hands the Output section its settings and Auto Gain's correction.
+    void applyOutput (bool snap);
     // A piece of at most a run, from the run grid's runPosition.
     void processPiece (AudioBlock piece);
     void endRun();
@@ -104,7 +115,9 @@ private:
     plugkit::DcBlocker dcBlocker;
     plugkit::Smoother dcShare; // 0 plays the input as it is, 1 through the DC filter
     plugkit::dynamics::TwoStageLimiter limiter;
-    plugkit::Smoother outputGain;
+    plugkit::OutputStage output;
+    plugkit::MeasuredAutoGain autoGain;
+    std::atomic<double> autoGainNow { 0.0 };
     plugkit::Dither dither;
     plugkit::Smoother bypassShare; // 0 plays the limited output, 1 the delayed input
     plugkit::DelayLine bypassDelay;
