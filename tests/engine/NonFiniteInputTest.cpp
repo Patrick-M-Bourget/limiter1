@@ -1,6 +1,7 @@
 // What the Engine does with a NaN or infinite input sample, which a host can send: it plays as silence, and the
 // samples after it play as they would have, so one bad sample is never heard as more than a moment of silence.
 
+#include "Plain.h"
 #include "limiter1/Engine.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -13,7 +14,7 @@ TEST_CASE ("A NaN or infinite input sample plays as silence, and the samples aft
 {
     constexpr int blockSize = 64;
     limiter1::Engine engine;
-    engine.setSettings ({ .outputGainDb = 0.0 });
+    engine.setSettings (limiter1::test::plain());
     engine.prepare (48000.0, blockSize, 2);
 
     std::vector<float> left (blockSize, 0.5f), right (blockSize, -0.5f);
@@ -26,7 +27,7 @@ TEST_CASE ("A NaN or infinite input sample plays as silence, and the samples aft
     CHECK (left[3] == 0.0f);
     CHECK (right[5] == 0.0f);
     CHECK (right[6] == 0.0f);
-    // At 0 dB the gain is unity, so every other sample comes out as it went in.
+    // Under the Ceiling, with no latency, every other sample comes out as it went in.
     for (int i = 0; i < blockSize; ++i)
     {
         INFO ("sample " << i);

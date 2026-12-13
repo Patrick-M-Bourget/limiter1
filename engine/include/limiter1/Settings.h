@@ -1,7 +1,14 @@
 #pragma once
 
 // What the Engine plays with: the settings the Plugin Shell reads from its host parameters once per block and hands to
-// the audio thread. Plain C++, as the whole Engine is.
+// the audio thread. Plain C++, as the whole Engine is. Each control is the spec's (the limiter1 spec, Controls).
+
+#include "plugkit/Dither.h"
+#include "plugkit/Oversampling.h"
+#include "plugkit/TwoStageLimiter.h"
+
+#include <array>
+#include <cstddef>
 
 namespace limiter1
 {
@@ -15,16 +22,106 @@ struct ParameterRange
 
 namespace parameterRanges
 {
-// Output Gain, in dB.
-inline constexpr ParameterRange outputGain { -24.0, 24.0 };
+inline constexpr ParameterRange gain { 0.0, 24.0 };           // dB
+inline constexpr ParameterRange ceiling { -12.0, 0.0 };       // dBTP with True Peak on, dBFS off
+inline constexpr ParameterRange attack { 0.0, 10.0 };         // ms
+inline constexpr ParameterRange release { 1.0, 1000.0 };      // ms
+inline constexpr ParameterRange link { 0.0, 100.0 };          // %, Transient link and Release link
+inline constexpr ParameterRange lookahead { 0.0, 5.0 };       // ms
+inline constexpr ParameterRange inflateEffect { 0.0, 100.0 }; // %
+inline constexpr ParameterRange inflateCurve { -50.0, 50.0 };
+inline constexpr ParameterRange clip { 0.0, 6.0 }; // dB, 0 is off
+// Output Gain, in dB: the suite's footer control, here only ever a cut, so the Ceiling still holds after it.
+inline constexpr ParameterRange outputGain { -24.0, 0.0 };
 } // namespace parameterRanges
+
+using Style = plugkit::dynamics::LimiterStyle;
+using Oversampling = plugkit::Oversampling;
+using DitherDepth = plugkit::Dither::Depth;
+using NoiseShaping = plugkit::Dither::Shaping;
+
+// The loudness Target the Integrated reading is shown against, and Match aims Gain at. In this order, which never
+// changes, so a session stores it. The Engine doesn't read it.
+enum class Target
+{
+    streaming,
+    appleMusic,
+    podcast,
+    broadcast,
+    loudMaster,
+    off,
+};
+
+struct TargetInfo
+{
+    const char* name;
+    double lufs; // unused for Off
+};
+
+inline constexpr std::array<TargetInfo, 6> targets { {
+    { "Streaming", -14.0 },
+    { "Apple Music", -16.0 },
+    { "Podcast", -16.0 },
+    { "Broadcast", -23.0 },
+    { "Loud master", -9.0 },
+    { "Off", 0.0 },
+} };
+
+inline const TargetInfo& infoOf (Target target) { return targets[static_cast<std::size_t> (target)]; }
 
 struct Settings
 {
-    // The level the output is moved by, in dB (parameterRanges::outputGain).
+    // Front.
+    double gainDb = 0.0;
+    double ceilingDb = -1.0;
+    Style style = Style::transparent;
+    Target target = Target::streaming;
+    // Limiting: Attack and Release start at the Style's, and a move of either stays until a Style is picked again.
+    double attackMs = 2.0;
+    double releaseMs = 200.0;
+    bool autoRelease = true;
+    double transientLinkPercent = 100.0;
+    double releaseLinkPercent = 100.0;
+    // Quality.
+    bool truePeak = true;
+    Oversampling oversampling = Oversampling::x4;
+    double lookaheadMs = 1.0;
+    // Character.
+    double inflateEffectPercent = 0.0;
+    double inflateCurve = 0.0;
+    double clipDb = 0.0;
+    // Finish.
+    DitherDepth dither = DitherDepth::off;
+    NoiseShaping noiseShaping = NoiseShaping::light;
+    bool dcFilter = true;
+    // Footer.
     double outputGainDb = 0.0;
-    // Global Bypass, or the host's bypass: the input plays as it is, Output Gain gliding back to 0 dB.
+    // Global Bypass, or the host's bypass: the input plays as it is, delayed by the latency so switching lines up.
     bool globalBypass = false;
+    // The graph's pills, held by no host parameter and never saved.
+    bool unity = false;
+    bool delta = false;
+
+    // The limiter's own settings.
+    plugkit::dynamics::TwoStageSettings limiter() const
+    {
+        return { .gainDb = gainDb,
+                 .ceilingDb = ceilingDb,
+                 .style = style,
+                 .attackMs = attackMs,
+                 .releaseMs = releaseMs,
+                 .autoRelease = autoRelease,
+                 .transientLink = transientLinkPercent / 100.0,
+                 .releaseLink = releaseLinkPercent / 100.0,
+                 .truePeak = truePeak,
+                 .oversampling = oversampling,
+                 .lookaheadMs = lookaheadMs,
+                 .inflateEffect = inflateEffectPercent / 100.0,
+                 .inflateCurve = inflateCurve / 50.0,
+                 .clipDb = clipDb,
+                 .unity = unity,
+                 .delta = delta };
+    }
 
 #if defined(__GNUC__)
     #pragma GCC diagnostic push
