@@ -1,12 +1,14 @@
 # limiter1
 
-An audio effect plugin (VST3, AU, AAX, CLAP and Standalone) built on [plugkit](https://github.com/Patrick-M-Bourget/plugkit), pinned at `PLUGKIT_TAG` in `plugkit.conf`. It started from plugkit's new-plugin template at v0.16.0.
+The suite's limiter (VST3, AU, AAX, CLAP and Standalone), built on [plugkit](https://github.com/Patrick-M-Bourget/plugkit), pinned at `PLUGKIT_TAG` in `plugkit.conf`. It started from plugkit's new-plugin template at v0.16.0. Its spec is the "limiter1 spec" Claude Doc (rev 2).
+
+Up front it shows Gain and Ceiling, with Style and Target in the footer. The footer's Advanced opens the rest above them: Character (Inflate, Curve, Clip), Limiting (Attack, Release, Auto release, Transient Link, Release Link), Quality (Lookahead, True Peak, Oversampling and the latency) and Finish (Dither, Noise Shaping, DC Filter).
 
 ## Layout
 
-- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it). It starts as Output Gain and Global Bypass, with no tail and no latency; the Plugin Shell tells the host the Engine's tail and latency for its settings.
-- `plugin/`: the Plugin Shell. The host parameters (`Parameters.*`), the processor with its Session (Presets, A/B Compare, undo and redo), and the editor on plugkit's Editor Shell, with an empty body and a footer holding the Output readout and the UI Scale menu.
-- `presets/factory/`: the Factory Presets, bundled into the plugin.
+- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it): the DC filter, plugkit's two-stage limiter with Inflate, Curve and Clip, Output Gain, Dither and Global Bypass. It reports its latency (Lookahead, Oversampling and True Peak) and the level records the editor reads.
+- `plugin/`: the Plugin Shell. The host parameters (`Parameters.*`), the processor with its Session (Presets, A/B Compare, undo and redo), Unity, Delta and Match, and the editor on plugkit's Editor Shell: the display (`Display.*`: the Peak History Graph, the Ceiling Line and the top bar), the meters and controls (`Body.*`), and the footer (`PluginEditor.*`).
+- `presets/factory/`: the eleven Factory Presets, in five groups, bundled into the plugin.
 - `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU.
 
 ## What plugkit offers
@@ -29,4 +31,3 @@ The first build fetches JUCE and plugkit into `.deps/`. From then on the git hoo
 ## Before the first release
 
 - Check the plugin and manufacturer codes, the bundle ID and the Preset extension: hosts and saved sessions keep them, so they are permanent once released.
-- Add the plugin's own parameters to `plugin/Parameters.*` and its `Settings`, its DSP to the Engine, and its controls to the editor's body.
