@@ -59,12 +59,14 @@ TEST_CASE ("Every control the spec lists is a host parameter, with the spec's ra
         CHECK_THAT (it->second->convertFrom0to1 (it->second->getDefaultValue()), WithinAbs (fallback, 1.0e-4));
     }
     for (const auto* id : { ids::styleId, ids::targetId, ids::autoReleaseId, ids::truePeakId, ids::oversamplingId, ids::ditherId,
-                            ids::noiseShapingId, ids::dcFilterId, ids::autoGainId, ids::panModeId, ids::phaseInvertId,
+                            ids::noiseShapingId, ids::dcFilterId, ids::panModeId, ids::phaseInvertId,
                             ids::globalBypassId })
     {
         CAPTURE (id);
         CHECK (all.count (id) == 1);
     }
+    // No Auto Gain: Unity does that job.
+    CHECK (all.count ("auto_gain") == 0);
     const auto settings = processor.heldSettings();
     CHECK (settings.style == limiter1::Style::transparent);
     CHECK (settings.target == limiter1::Target::streaming);

@@ -35,9 +35,8 @@ inline constexpr const char* clipId = "clip";
 inline constexpr const char* ditherId = "dither";
 inline constexpr const char* noiseShapingId = "noise_shaping";
 inline constexpr const char* dcFilterId = "dc_filter";
-// The Output section's, plugkit's and eq1's (plugkit/ui/OutputParameters.h): Auto Gain, Output Gain, Output Pan, Pan
-// Mode and Phase Invert.
-inline constexpr const char* autoGainId = "auto_gain";
+// The Output section's, plugkit's and eq1's (plugkit/ui/OutputParameters.h), without Auto Gain: Output Gain, Output Pan,
+// Pan Mode and Phase Invert.
 inline constexpr const char* outputGainId = "output_gain";
 inline constexpr const char* outputPanId = "output_pan";
 inline constexpr const char* panModeId = "pan_mode";

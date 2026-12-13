@@ -4,7 +4,7 @@ limiter1's own terms. The terms it shares with every plugin on plugkit (Engine, 
 
 - **Engine**: the DSP, plain C++ with no JUCE (`engine/`).
 - **Plugin Shell**: the JUCE processor around the Engine: host parameters, saved state and the editor (`plugin/`).
-- **Output Gain**: the level applied after the limiter, in plugkit's Output section (eq1's): -inf to +36 dB, gliding to each new value. Over 0 dB it can take peaks over the Ceiling, which holds what the limiter puts out.
+- **Output Gain**: the level of plugkit's Output section (eq1's): -inf to +36 dB, gliding to each new value. It plays inside the limiter, just before the catch, so the Ceiling is the last word: a cut turns the output down, a boost is caught at the Ceiling.
 - **Global Bypass**: plays the input unchanged. It belongs to no Preset or A/B side, and Cmd-B toggles it.
 - **Factory Preset**: a Preset bundled with the plugin, from `presets/factory/`.
 - **User Preset**: a Preset the user saved, in Documents/limiter1/Presets.

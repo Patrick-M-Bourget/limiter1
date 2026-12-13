@@ -6,7 +6,7 @@ The level graph fills the window, and up front it shows Gain, Ceiling and Inflat
 
 ## Layout
 
-- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it): the DC filter, plugkit's two-stage limiter with Inflate, Curve and Clip, plugkit's Output section (Output Gain, Output Pan, Pan Mode, Phase Invert and Auto Gain, as eq1's), Dither and Global Bypass. It reports its latency (Lookahead, Oversampling and True Peak) and the level records the editor reads.
+- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it): the DC filter, plugkit's two-stage limiter with Inflate, Curve and Clip, plugkit's Output section (Output Gain, Output Pan, Pan Mode and Phase Invert, as eq1's, without Auto Gain, since Unity does that job), played inside the limiter just before its catch so nothing passes the Ceiling, Dither and Global Bypass. It reports its latency (Lookahead, Oversampling and True Peak) and the level records the editor reads.
 - `plugin/`: the Plugin Shell. The host parameters (`Parameters.*`), the processor with its Session (Presets, A/B Compare, undo and redo), Unity, Delta and Match, and the editor on plugkit's Editor Shell: the display (`Display.*`: the Peak History Graph, the Ceiling Line and the top bar), the meters and controls (`Body.*`), and the footer (`PluginEditor.*`).
 - `presets/factory/`: the eleven Factory Presets, in five groups, bundled into the plugin.
 - `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU.

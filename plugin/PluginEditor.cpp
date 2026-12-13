@@ -21,12 +21,12 @@ staple::ChoiceChip::Config styleChip (PluginProcessor& processor)
     return config;
 }
 
-// eq1's output popover, with no Output Meter toggle (limiter1's meters always show), and Auto Gain's tooltip for a
-// limiter.
+// eq1's output popover, with no Output Meter toggle (limiter1's meters always show) and no Auto Gain (Unity, on the
+// graph, does that job).
 plugkit::ui::OutputPopover::Options outputPopoverOptions()
 {
     plugkit::ui::OutputPopover::Options options;
-    options.autoGainTooltip = "Auto Gain: brings the output back to the input's loudness, so you hear what limiting does to the sound, not how much louder it is";
+    options.ids = plugkit::ui::OutputParameterIds::withoutAutoGain();
     return options;
 }
 
@@ -83,9 +83,7 @@ Footer::Footer (PluginProcessor& p)
 void Footer::tick (double)
 {
     const auto settings = processor.heldSettings();
-    // Output Gain, plus Auto Gain's correction while it is on, as eq1's readout shows its estimate.
-    const auto text = plugkit::ui::outputReadoutText (settings.output.gainDb + (settings.autoGain ? processor.autoGainDb() : 0.0),
-                                                      plugkit::ui::outputGainSilentDb);
+    const auto text = plugkit::ui::outputReadoutText (settings.output.gainDb, plugkit::ui::outputGainSilentDb);
     if (output.getButtonText() != text)
     {
         output.setButtonText (text);

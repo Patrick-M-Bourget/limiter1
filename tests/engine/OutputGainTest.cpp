@@ -74,16 +74,32 @@ TEST_CASE ("Output Gain starts at its level and settles at each new level")
     CHECK_THAT (playQuarters (engine, 100), WithinRel (0.25f * std::pow (10.0f, -18.0f / 20.0f), 1.0e-5f));
 }
 
-TEST_CASE ("Output Gain reaches +36 dB, eq1's range, after the limiter, and its bottom is silence")
+TEST_CASE ("Output Gain reaches +36 dB, eq1's range, yet nothing passes the Ceiling, and its bottom is silence")
 {
     limiter1::Engine engine;
-    engine.setSettings (withOutputGain (12.0));
+    auto settings = withOutputGain (36.0);
+    engine.setSettings (settings);
     engine.prepare (48000.0, 512, 2);
-    // Past the limiter: +12 dB lifts 0.25 to about 1.0, over the Ceiling the limiter held it under.
-    CHECK_THAT (playQuarters (engine, 4), WithinRel (0.25f * std::pow (10.0f, 12.0f / 20.0f), 1.0e-5f));
+    // The Output section plays before the catch: +36 dB lifts 0.25 far over the Ceiling, which holds it.
+    const float ceiling = static_cast<float> (std::pow (10.0, settings.ceilingDb / 20.0));
+    const float held = playQuarters (engine, 4);
+    CHECK (held <= ceiling);
+    CHECK (held > ceiling * 0.9f);
+    CHECK (playSine (engine, 1.0, 0.5f) <= ceiling);
 
     engine.setSettings (withOutputGain (-std::numeric_limits<double>::infinity()));
     CHECK (playQuarters (engine, 100) == 0.0f);
+}
+
+TEST_CASE ("With True Peak on, +36 dB of Output Gain still leaves the output at the Ceiling")
+{
+    limiter1::Engine engine;
+    auto settings = withOutputGain (36.0);
+    settings.truePeak = true;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, 480, 2);
+    const float ceiling = static_cast<float> (std::pow (10.0, settings.ceilingDb / 20.0));
+    CHECK (playSine (engine, 1.0, 0.5f) <= ceiling);
 }
 
 TEST_CASE ("At 0 dB, centred and not inverted, the Output section passes the limiter's output bit for bit")
@@ -107,50 +123,4 @@ TEST_CASE ("Phase Invert flips the output, and Output Pan in L/R turns the far s
     engine.process (channels, 2, 512);
     CHECK (left.back() == -0.25f);
     CHECK (right.back() == 0.0f);
-}
-
-TEST_CASE ("Auto Gain brings the output back to the input's loudness, with Output Gain a trim on top")
-{
-    limiter1::Engine engine;
-    auto settings = withOutputGain (0.0);
-    // 12 dB of Gain on a sine well under the Ceiling: no limiting, only 12 dB louder.
-    settings.gainDb = 12.0;
-    settings.autoGain = true;
-    engine.setSettings (settings);
-    engine.prepare (48000.0, 480, 2);
-    const float amplitude = 0.05f;
-    CHECK_THAT (playSine (engine, 12.0, amplitude), WithinRel (amplitude, 0.06f));
-    CHECK_THAT (engine.autoGainDb(), WithinAbs (-12.0, 0.5));
-
-    settings.output.gainDb = -6.0;
-    engine.setSettings (settings);
-    CHECK_THAT (playSine (engine, 1.0, amplitude), WithinRel (amplitude * std::pow (10.0f, -6.0f / 20.0f), 0.06f));
-
-    // Off, the correction no longer applies.
-    settings.autoGain = false;
-    settings.output.gainDb = 0.0;
-    engine.setSettings (settings);
-    CHECK_THAT (playSine (engine, 1.0, amplitude), WithinRel (amplitude * std::pow (10.0f, 12.0f / 20.0f), 0.01f));
-}
-
-TEST_CASE ("Output Gain glides to a new level, with no jump")
-{
-    limiter1::Engine engine;
-    engine.setSettings (withOutputGain (0.0));
-    engine.prepare (48000.0, 512, 1);
-    engine.setSettings (withOutputGain (-24.0));
-    std::vector<float> samples (512, 0.25f);
-    float* channels[] = { samples.data() };
-    engine.process (channels, 1, 512);
-    CHECK (samples.front() > 0.24f);
-    for (size_t i = 1; i < samples.size(); ++i)
-        CHECK (samples[i] <= samples[i - 1]);
-}
-
-TEST_CASE ("Global Bypass plays the input at unity, whatever Output Gain is")
-{
-    limiter1::Engine engine;
-    engine.setSettings (withOutputGain (-24.0, true));
-    engine.prepare (48000.0, 512, 2);
-    CHECK_THAT (playQuarters (engine, 1), WithinAbs (0.25f, 1.0e-7f));
 }

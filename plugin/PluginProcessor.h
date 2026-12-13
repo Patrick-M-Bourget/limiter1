@@ -121,8 +121,6 @@ public:
     // The level history's source, on the message thread.
     int readLevels (LevelRecord* destination, int maxRecords) override { return engine.readLevels (destination, maxRecords); }
     void skipLevels() override { engine.skipLevels(); }
-    // Auto Gain's correction now, in dB (Engine::autoGainDb). Any thread.
-    double autoGainDb() const { return engine.autoGainDb(); }
     int levelHistoryCapacity() const override { return engine.levelHistoryCapacity(); }
 
     // The Loudness Meter's source, on the message thread.

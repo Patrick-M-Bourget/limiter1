@@ -182,12 +182,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 choiceParameter (ditherId, "Dither", depths, ditherName, defaults.dither),
                 choiceParameter (noiseShapingId, "Noise Shaping", shapings, noiseShapingName, defaults.noiseShaping),
                 onOff (dcFilterId, "DC Filter", defaults.dcFilter));
-    plugkit::ui::addOutputParameters (layout);
+    plugkit::ui::addOutputParameters (layout, plugkit::ui::OutputParameterIds::withoutAutoGain());
     layout.add (onOff (globalBypassId, "Global Bypass", false));
     return layout;
 }
 
-SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters) : output (parameters)
+SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters) : output (parameters, plugkit::ui::OutputParameterIds::withoutAutoGain())
 {
     const auto raw = [&parameters] (const char* id) { return parameters.getRawParameterValue (id); };
     gain = raw (gainId);
@@ -232,7 +232,6 @@ Settings SettingsReader::read() const
              .noiseShaping = choiceOf (noiseShaping, shapings),
              .dcFilter = isOn (dcFilter),
              .output = output.read(),
-             .autoGain = output.autoGain(),
              .globalBypass = isOn (globalBypass),
              .unity = unity.load(),
              .delta = delta.load() };

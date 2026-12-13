@@ -93,13 +93,10 @@ struct Settings
     DitherDepth dither = DitherDepth::off;
     NoiseShaping noiseShaping = NoiseShaping::light;
     bool dcFilter = true;
-    // The Output section, plugkit's and eq1's, last of all (plugkit's OutputStage): Output Gain (-infinity to +36 dB),
-    // Output Pan, Pan Mode and Phase Invert. Output Gain over 0 dB, or a pan in M/S, can take peaks over the Ceiling:
-    // the Ceiling holds what the limiter puts out, before the Output section.
+    // The Output section, plugkit's and eq1's (plugkit's OutputStage): Output Gain (-infinity to +36 dB), Output Pan,
+    // Pan Mode and Phase Invert. It plays inside the limiter, just before the catch, so nothing passes the Ceiling:
+    // a cut turns the output down, a boost is caught at the Ceiling. No Auto Gain: Unity does that job.
     plugkit::OutputSettings output;
-    // Auto Gain: the output brought back to the input's loudness, as plugkit's MeasuredAutoGain measures it, with
-    // Output Gain a trim on top.
-    bool autoGain = false;
     // Global Bypass, or the host's bypass: the input plays as it is, delayed by the latency so switching lines up.
     bool globalBypass = false;
     // The graph's pills, held by no host parameter and never saved.
