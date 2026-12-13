@@ -2,7 +2,7 @@
 
 The suite's limiter (VST3, AU, AAX, CLAP and Standalone), built on [plugkit](https://github.com/Patrick-M-Bourget/plugkit), pinned at `PLUGKIT_TAG` in `plugkit.conf`. It started from plugkit's new-plugin template at v0.16.0. Its spec is the "limiter1 spec" Claude Doc (rev 2).
 
-The level graph fills the window, and up front it shows Gain, Ceiling and Inflate as three large knobs on a slab floating over the graph's foot, with Style at their left and Target at their right, in plugkit's main panel row (staple::mainPanel), the slab no wider than its controls. The » beside Ceiling slides out eq1's panel (plugkit's SlideOutPanel) with Lookahead, True Peak, Attack and Release; the » beside Inflate slides one out with Clip, over the Gain Reduction, and Curve. The footer's Advanced widens the slab and opens the rest above them: Character (Curve, Clip), Limiting (Attack, Release, Auto release, Transient Link, Release Link), Quality (Lookahead, True Peak, Oversampling and the latency) and Finish (Dither, Noise Shaping, DC Filter).
+The level graph fills the window, and up front it shows Gain, Ceiling and Inflate as three large knobs on a slab floating over the graph's foot, with Style and Target as dropdowns in the bottom bar. The » beside Ceiling slides out eq1's panel (plugkit's SlideOutPanel) with Lookahead, True Peak, Attack and Release; the » beside Inflate slides one out with Clip, over the Gain Reduction, and Curve. The footer's Advanced widens the slab and opens the rest above them: Character (Curve, Clip), Limiting (Attack, Release, Auto release, Transient Link, Release Link), Quality (Lookahead, True Peak, Oversampling and the latency) and Finish (Dither, Noise Shaping, DC Filter).
 
 ## Layout
 

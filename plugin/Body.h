@@ -2,13 +2,11 @@
 
 // limiter1's editor body, laid out as eq1's and gate1's are (plugkit's design system, "The window, in every plugin"): the
 // display (Display.h) fills the body, with the Gain Reduction, Output and Loudness meters at its right, and the controls
-// sit on a bell slab floating over the display's foot, centred and no wider than its controls.
+// sit on a bell slab floating over the display's foot, centred and no wider than its three large knobs.
 //
-// Up front, as plugkit's main panel row lays them out (staple::mainPanel, as eq1's Band panel): the Style selector at the
-// left, Gain, Ceiling and Inflate as large knobs side by side, each with its reading and a short plain hint, and the
-// Target selector at the right, a hairline between each selector and the knobs (Pat's picks, Dec 13: Option 3's three
-// knobs, then option 2, Style and Target beside them). A Style picked here sets its own Attack and Release with it, as
-// one undo step (PluginProcessor::chooseStyle).
+// Up front, Gain, Ceiling and Inflate alone, as large knobs side by side in plugkit's main panel row (staple::mainPanel),
+// each with its reading and a short plain hint (Pat's Option 3, Dec 13). Style and Target are dropdowns in the bottom
+// bar, as every plugin's mode and type choices are (Pat, Dec 13).
 //
 // The footer's Advanced (plugkit-ui's FooterAdvanced) widens the slab across the body and opens the advanced row above
 // the knobs, in four groups spread evenly (staple::spreadEvenly), each keeping its columns: Character (Curve, Clip);
@@ -73,11 +71,6 @@ public:
     staple::HeroControl& gainControl() { return gainHero; }
     staple::HeroControl& ceilingControl() { return ceilingHero; }
     staple::HeroControl& inflateControl() { return inflateHero; }
-    // The selectors beside the knobs: Style at the left, Target at the right.
-    plugkit::ui::FooterSelector& styleSelector() { return style; }
-    plugkit::ui::FooterSelector& targetSelector() { return target; }
-    // A Target as its selector reads it: its name and its loudness ("Streaming −14"), or "Off".
-    static juce::String targetText (Target target);
     // The slide-out panels (staple::SlideOutPanel, eq1's dynamics section), each opened by the » beside its knob's name.
     staple::SlideOutPanel& ceilingPanel() { return ceilingSlideOut; }
     staple::SlideOutPanel& inflatePanel() { return inflateSlideOut; }
@@ -128,7 +121,6 @@ private:
     plugkit::ui::MeterLabel loudnessLabel { "LUFS" };
     staple::ControlSlab slab { staple::ControlSlab::Shape::bell };
 
-    plugkit::ui::FooterSelector style, target;
     staple::HeroControl gainHero, ceilingHero, inflateHero;
     juce::SliderParameterAttachment gainAttachment, ceilingAttachment, inflateAttachment;
 
