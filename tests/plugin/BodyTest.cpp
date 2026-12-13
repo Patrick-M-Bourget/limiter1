@@ -133,6 +133,14 @@ TEST_CASE ("Up front: Gain and Ceiling alone, each with its reading and hint, th
     CHECK (body.ceilingControl().valueText() == minus + "1.0 dBFS");
 }
 
+TEST_CASE ("The Gain Reduction and Output meters read as the number above their bars, with no scale, like Loudness")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    CHECK (body.gainReductionMeter().showsNumberAbove());
+    CHECK (body.outputMeter().showsNumberAbove());
+}
+
 TEST_CASE ("The footer, left to right: Global Bypass, Style, Target, then Advanced, the Output readout and UI Scale")
 {
     Editor host;

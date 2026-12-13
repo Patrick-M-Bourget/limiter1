@@ -82,6 +82,11 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                                 static_cast<juce::Component*> (&gainHero), static_cast<juce::Component*> (&ceilingHero) })
         addAndMakeVisible (*c);
 
+    // All three meters read as the number above a bar, with no scale beside it, as the spec asks: the Loudness meter
+    // always does, and the Gain Reduction and Output meters take plugkit's option for it.
+    gainReduction.showNumberAbove (true);
+    output.showNumberAbove (true);
+
     // The heroes' knobs carry their parameters' names, as the small knobs do, so a screen reader and a test find them.
     for (auto [hero, id] : { std::pair { &gainHero, ids::gainId }, std::pair { &ceilingHero, ids::ceilingId } })
     {
