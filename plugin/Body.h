@@ -1,20 +1,25 @@
 #pragma once
 
-// limiter1's editor body, laid out as eq1's and gate1's are (plugkit's design system, "The window, in every plugin"): the
-// display (Display.h) fills the body, with the Gain Reduction, Output and Loudness meters at its right, and the controls
-// sit on a bell slab floating over the display's foot, centred and no wider than its three large knobs.
+// limiter1's editor body, in plugkit's two views (Session::View, picked in the UI Scale menu; Pat, Dec 13, after FabFilter
+// Pro-L 2).
 //
-// Up front, Gain, Ceiling and Inflate alone, as large knobs side by side in plugkit's main panel row (staple::mainPanel),
-// each with its reading and a short plain hint (Pat's Option 3, Dec 13). Style and Target are dropdowns in the bottom
-// bar, as every plugin's mode and type choices are (Pat, Dec 13).
+// The Full view, where every instance opens, is laid out as eq1's and gate1's are (plugkit's design system, "The window,
+// in every plugin"): the display (Display.h) fills the body, with the Gain Reduction, Output and Loudness meters at its
+// right. Gain runs down the display's left edge as a tall fader (staple::FaderColumn, "The edge fader and its tray"),
+// the Gain Reduction beside its thumb, and the Limiter pill at its foot opens the tray: the suite's floating bell slab
+// over the display's foot with Ceiling and Inflate as large knobs side by side (staple::mainPanel), each with its
+// slide-out panel. Style and Target are dropdowns in the bottom bar, as every plugin's mode and type choices are.
 //
-// The footer's Advanced (plugkit-ui's FooterAdvanced) widens the slab across the body and opens the advanced row above
-// the knobs, in four groups spread evenly (staple::spreadEvenly), each keeping its columns: Character (Curve, Clip);
-// Limiting (Attack, Release with its Auto switch under its reading, Transient Link, Release Link); Quality (Lookahead,
-// then True Peak, Oversampling and the latency, in ms and samples, with how to have none); and Finish (Dither, Noise
-// Shaping and the DC Filter as three matching selectors, Noise Shaping greyed while Dither is off). The small knobs show
-// their name and reading, with no hint. Whether the row is open the processor holds and saves with the session, in no
-// Preset, A/B side or undo step (PluginProcessor::advancedOpen).
+// The footer's Advanced (plugkit-ui's FooterAdvanced) widens the slab across the body, with Ceiling and Inflate on it
+// whether the tray is open or not, and opens the advanced row above them, in four groups spread evenly
+// (staple::spreadEvenly), each keeping its columns: Character (Curve, Clip); Limiting (Attack, Release with its Auto
+// switch under its reading, Transient Link, Release Link); Quality (Lookahead, then True Peak, Oversampling and the
+// latency, in ms and samples, with how to have none); and Finish (Dither, Noise Shaping and the DC Filter as three
+// matching selectors, Noise Shaping greyed while Dither is off). Whether the row and the tray are open the processor holds
+// and saves with the session, in no Preset, A/B side or undo step (PluginProcessor::advancedOpen, trayOpen).
+//
+// The Compact view (staple::compactRow) has no display: Gain, Ceiling and Inflate as big knobs on the slab, and the
+// meters. No panels and no advanced row there; the footer hides its Advanced.
 
 #include "Display.h"
 #include "PluginProcessor.h"
@@ -25,7 +30,9 @@
 #include "plugkit/ui/LoudnessMeter.h"
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/staple/controls/CompactRow.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
+#include "plugkit/ui/staple/controls/FaderColumn.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
@@ -52,7 +59,11 @@ public:
     void resized() override;
     void paintOverChildren (juce::Graphics& g) override;
 
-    // Whether the advanced row shows: the processor's (PluginProcessor::advancedOpen).
+    // Which view it shows: the Compact view's big knobs and meters, or the Full view (the editor's, Session::View).
+    void setCompact (bool compact);
+    bool isCompact() const { return compactShown; }
+
+    // Whether the advanced row is open: the processor's (PluginProcessor::advancedOpen). It shows in the Full view only.
     bool isExpanded() const { return processor.advancedOpen(); }
     void setExpanded (bool expanded);
     // Told when the row opens or closes, a restored session's included, so the footer's Advanced follows.
@@ -68,9 +79,17 @@ public:
     plugkit::ui::OutputMeter& outputMeter() { return output; }
     plugkit::ui::LoudnessMeter& loudnessMeter() { return loudness; }
     staple::ControlSlab& controlSlab() { return slab; }
-    staple::HeroControl& gainControl() { return gainHero; }
+    // The Full view's Gain fader at the display's left, with the Limiter pill at its foot, and its Ceiling and Inflate.
+    staple::FaderColumn& gainColumn() { return gainFaderColumn; }
     staple::HeroControl& ceilingControl() { return ceilingHero; }
     staple::HeroControl& inflateControl() { return inflateHero; }
+    // The tray the Limiter pill opens: the slab with Ceiling and Inflate (PluginProcessor::trayOpen).
+    bool isTrayOpen() const { return traySlide.target() > 0.0f; }
+    void showTray (bool open, bool animate);
+    // The Compact view's big knobs.
+    staple::HeroControl& compactGainControl() { return bigGain; }
+    staple::HeroControl& compactCeilingControl() { return bigCeiling; }
+    staple::HeroControl& compactInflateControl() { return bigInflate; }
     // The slide-out panels (staple::SlideOutPanel, eq1's dynamics section), each opened by the » beside its knob's name.
     staple::SlideOutPanel& ceilingPanel() { return ceilingSlideOut; }
     staple::SlideOutPanel& inflatePanel() { return inflateSlideOut; }
@@ -91,8 +110,9 @@ public:
     plugkit::ui::FooterSelector& dcFilterSelector() { return dcFilter; }
 
     static constexpr int autoLine = 26, selectorGap = 10, metersGap = 10;
-    // Gain, Ceiling and Inflate up front, in plugkit's main panel row (staple::mainPanel).
-    static constexpr int heroCount = 3;
+    // Ceiling and Inflate on the Full view's slab, in plugkit's main panel row (staple::mainPanel); Gain, Ceiling and
+    // Inflate in the Compact view's (staple::compactRow).
+    static constexpr int heroCount = 2, compactCount = 3;
     // The space either side of an open slide-out panel, and the room it takes as it opens, as comp1's.
     static constexpr int panelGap = 10;
     static int openPanelWidth() { return staple::tokens::slideOut::width + 2 * panelGap; }
@@ -100,14 +120,20 @@ public:
 
 private:
     // Follows the processor: the heroes' readings, what is greyed, the Quality group's latency, the State Light's Gain
-    // Reduction, and the advanced row a restored session opens or closes.
+    // Reduction, and the advanced row and the tray a restored session opens or closes.
     void tick (double seconds) override;
     staple::LabelledKnob& addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& help);
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // The advanced row's widths: each group's natural width, left to right.
     std::vector<int> groupWidths();
-    // Gain, Ceiling and Inflate side by side, with the room their open panels take.
+    // Ceiling and Inflate side by side, with the room their open panels take.
     int heroesWidth() const;
+    // Shows what the view, the advanced row, the tray and the panels call for.
+    void showWhatIsOpen();
+    // The meters in their strip, each with its label under it.
+    void placeMeters (juce::Rectangle<int> meters);
+    void layOutCompact (juce::Rectangle<int> area);
+    static int metersWidth();
     int finishBoxWidth();
     void placeStacked (std::vector<juce::Component*> parts, juce::Rectangle<int> area);
 
@@ -121,8 +147,14 @@ private:
     plugkit::ui::MeterLabel loudnessLabel { "LUFS" };
     staple::ControlSlab slab { staple::ControlSlab::Shape::bell };
 
-    staple::HeroControl gainHero, ceilingHero, inflateHero;
-    juce::SliderParameterAttachment gainAttachment, ceilingAttachment, inflateAttachment;
+    staple::FaderColumn gainFaderColumn;
+    std::unique_ptr<staple::ThresholdAttachment> gainFaderAttachment;
+    staple::HeroControl ceilingHero, inflateHero;
+    juce::SliderParameterAttachment ceilingAttachment, inflateAttachment;
+    staple::Tween traySlide { staple::tokens::motion::dur3Ms, 0.0f };
+    staple::HeroControl bigGain, bigCeiling, bigInflate;
+    juce::SliderParameterAttachment bigGainAttachment, bigCeilingAttachment, bigInflateAttachment;
+    bool compactShown = false;
 
     // Ceiling's panel: Lookahead as the fader, Attack and Release as its knobs, True Peak under the column's top.
     // Inflate's panel: Clip as the fader, over the Gain Reduction it shares, and Curve as its knob.
@@ -141,7 +173,7 @@ private:
     staple::PillButton autoRelease { "Auto" }, truePeak { "True Peak" };
     std::unique_ptr<juce::ButtonParameterAttachment> autoReleaseAttachment, truePeakAttachment;
     plugkit::ui::FooterSelector oversampling, dither, noiseShaping, dcFilter;
-    bool expandedShown = false;
+    bool expandedShown = false, trayShown = false;
     juce::String latencyLine, latencyNote;
 
     // The group captions the body draws over the slab, each in its area, in amber.

@@ -103,8 +103,12 @@ void Footer::resized()
     row.removeFromRight (footer::gap);
     output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
     row.removeFromRight (footer::gap);
-    advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()));
-    row.removeFromRight (footer::gap);
+    // The Compact view has no advanced row, so no Advanced.
+    if (advanced.isVisible())
+    {
+        advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()));
+        row.removeFromRight (footer::gap);
+    }
     for (auto* selector : { &style, &target })
     {
         selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));
@@ -132,6 +136,15 @@ PluginEditor::PluginEditor (PluginProcessor& p)
 
 void PluginEditor::layOutBody (juce::Rectangle<int> area)
 {
+    // The view the UI Scale menu picked (plugkit's Full and Compact views): the body shows it, and the footer's Advanced
+    // hides in the Compact view.
+    const bool compact = showsCompactView();
+    bodyComponent.setCompact (compact);
+    if (auto& advanced = footerComponent.advancedToggle(); advanced.isVisible() == compact)
+    {
+        advanced.setVisible (! compact);
+        footerComponent.resized();
+    }
     bodyComponent.setBounds (area);
 }
 

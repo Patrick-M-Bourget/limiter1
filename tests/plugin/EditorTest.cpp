@@ -79,16 +79,20 @@ TEST_CASE ("The Output readout opens eq1's output popover, over the Output secti
     CHECK (output.getButtonText() == plugkit::ui::outputReadoutText (-80.0, plugkit::ui::outputGainSilentDb));
 }
 
-TEST_CASE ("Every knob's name is under it, and what it does shows in the help strip under the footer")
+TEST_CASE ("Every main control's name is under it, and what it does shows in the help strip under the footer")
 {
     Editor host;
     auto& editor = dynamic_cast<limiter1::PluginEditor&> (*host.editor);
     auto& strip = editor.helpStrip();
     CHECK (strip.isVisible());
     CHECK (strip.getY() > editor.footer().getBottom());
-    auto& gain = host.showing<staple::Knob> ("Gain");
+    // Gain's fader at the graph's edge, under its column's name; Ceiling's knob in the tray the Limiter pill opens.
+    auto& gain = editor.body().gainColumn().fader();
+    CHECK (gain.isShowing());
     CHECK (staple::helpAt (&gain).text == "How much louder");
     CHECK (staple::helpAt (&gain).title == "Gain");
+    editor.body().showTray (true, false);
+    host.settle();
     auto& ceiling = host.showing<staple::Knob> ("Ceiling");
     CHECK (staple::helpAt (&ceiling).text == "Highest peak out");
     strip.showHelpOf (&ceiling);

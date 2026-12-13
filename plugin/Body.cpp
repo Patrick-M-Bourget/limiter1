@@ -75,12 +75,17 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
       gainReduction (history, &LevelRecord::gainReductionDb, "Gain Reduction"),
       output (p),
       loudness (p),
-      gainHero ("Gain", "How much louder", staple::tokens::knob::gain),
+      gainFaderColumn ("Gain", "How much louder", parameterRanges::gain.low, parameterRanges::gain.high),
       ceilingHero ("Ceiling", "Highest peak out", staple::tokens::knob::gain),
       inflateHero ("Inflate", "How full it sounds", staple::tokens::knob::gain),
-      gainAttachment (parameter (ids::gainId), gainHero.knob()),
       ceilingAttachment (parameter (ids::ceilingId), ceilingHero.knob()),
       inflateAttachment (parameter (ids::inflateEffectId), inflateHero.knob()),
+      bigGain ("Gain", "How much louder", staple::tokens::knob::hero),
+      bigCeiling ("Ceiling", "Highest peak out", staple::tokens::knob::hero),
+      bigInflate ("Inflate", "How full it sounds", staple::tokens::knob::hero),
+      bigGainAttachment (parameter (ids::gainId), bigGain.knob()),
+      bigCeilingAttachment (parameter (ids::ceilingId), bigCeiling.knob()),
+      bigInflateAttachment (parameter (ids::inflateEffectId), bigInflate.knob()),
       ceilingSlideOut (parameterRanges::lookahead.low, parameterRanges::lookahead.high, "Attack", "A", "Release", "R"),
       inflateSlideOut (parameterRanges::clip.low, parameterRanges::clip.high, "Inflate Curve", "C", "Inflate Curve (unused)", ""),
       oversampling (parameter (ids::oversamplingId), p.session().editHistory(), "Oversampling"),
@@ -93,9 +98,32 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                                 static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&output),
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&loudness),
                                 static_cast<juce::Component*> (&loudnessLabel), static_cast<juce::Component*> (&slab),
-                                static_cast<juce::Component*> (&gainHero), static_cast<juce::Component*> (&ceilingHero),
+                                static_cast<juce::Component*> (&gainFaderColumn), static_cast<juce::Component*> (&ceilingHero),
                                 static_cast<juce::Component*> (&inflateHero) })
         addAndMakeVisible (*c);
+    for (auto* hero : { &bigGain, &bigCeiling, &bigInflate })
+        addChildComponent (*hero);
+
+    // Gain at the display's left edge, its track filled to the gain that gets through, and the Limiter pill at its foot.
+    {
+        auto& fader = gainFaderColumn.fader();
+        fader.textFromValueFunction = [] (double db) { return gainText (db); };
+        fader.valueFromTextFunction = [this] (const juce::String& t) {
+            auto& p = parameter (ids::gainId);
+            return static_cast<double> (p.convertFrom0to1 (p.getValueForText (t)));
+        };
+        // The track fills to the gain that reaches the output now: Gain less the Gain Reduction taking it back.
+        fader.readLevel = [this] { return processor.heldSettings().gainDb - gainReduction.shownDb(); };
+        gainFaderAttachment = std::make_unique<staple::ThresholdAttachment> (fader, parameter (ids::gainId), nullptr, &processor.session().editHistory());
+        gainFaderColumn.setTray ("Limiter");
+        staple::setHelp (*gainFaderColumn.trayButton(), "Opens Ceiling and Inflate", "Limiter");
+        gainFaderColumn.onTrayToggled = [this] (bool open) { showTray (open, true); };
+        traySlide.apply = [this] (float) {
+            showWhatIsOpen();
+            resized();
+            repaint();
+        };
+    }
 
     // All three meters read as the number above a bar, with no scale beside it, as the spec asks: the Loudness meter
     // always does, and the Gain Reduction and Output meters take plugkit's option for it.
@@ -103,8 +131,9 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     output.showNumberAbove (true);
 
     // The heroes' knobs carry their parameters' names, as the small knobs do, so a screen reader and a test find them.
-    for (auto [hero, id] : { std::pair { &gainHero, ids::gainId }, std::pair { &ceilingHero, ids::ceilingId },
-                             std::pair { &inflateHero, ids::inflateEffectId } })
+    for (auto [hero, id] : { std::pair { &ceilingHero, ids::ceilingId }, std::pair { &inflateHero, ids::inflateEffectId },
+                             std::pair { &bigGain, ids::gainId }, std::pair { &bigCeiling, ids::ceilingId },
+                             std::pair { &bigInflate, ids::inflateEffectId } })
     {
         const auto name = parameter (id).getName (64);
         hero->knob().setName (name);
@@ -135,10 +164,14 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     for (auto* selector : { &oversampling, &dither, &noiseShaping, &dcFilter })
         addChildComponent (*selector);
 
-    // Tab goes as the eye does: the display's top bar and Ceiling Line, Gain, Ceiling and Inflate, then the advanced row left to
-    // right. The footer's Advanced, which opens it, is the footer's.
+    // Tab goes as the eye does: the display's top bar and Ceiling Line, the Gain fader and the Limiter pill, Ceiling and
+    // Inflate, then the advanced row left to right (the footer's Advanced, which opens it, is the footer's); in the
+    // Compact view, Gain, Ceiling and Inflate.
     int order = 0;
-    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainHero.knob()),
+    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainFaderColumn.fader()),
+                                static_cast<juce::Component*> (gainFaderColumn.trayButton()),
+                                static_cast<juce::Component*> (&bigGain.knob()), static_cast<juce::Component*> (&bigCeiling.knob()),
+                                static_cast<juce::Component*> (&bigInflate.knob()),
                                 static_cast<juce::Component*> (&ceilingHero.knob()), static_cast<juce::Component*> (&inflateHero.knob()),
                                 static_cast<juce::Component*> (&curveKnob->knob()), static_cast<juce::Component*> (&clipKnob->knob()),
                                 static_cast<juce::Component*> (&attackKnob->knob()), static_cast<juce::Component*> (&releaseKnob->knob()),
@@ -150,6 +183,7 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
         c->setExplicitFocusOrder (++order);
 
     setUpPanels();
+    showTray (processor.trayOpen(), false);
     setExpanded (processor.advancedOpen());
     tick (0.0);
 }
@@ -208,8 +242,8 @@ void Body::setUpPanels()
         chevron->setRestColour (colour::text3);
         addAndMakeVisible (*chevron);
         addChildComponent (*panel);
-        slide->apply = [this, chevron = chevron, slide = slide, panel = panel] (float) {
-            panel->setVisible (slide->value() > 0.0f || slide->target() > 0.0f);
+        slide->apply = [this, chevron = chevron, slide = slide] (float) {
+            showWhatIsOpen();
             chevron->setIconRotation (slide->value() * juce::MathConstants<float>::pi);
             resized();
             repaint();
@@ -238,8 +272,65 @@ void Body::showPanel (staple::SlideOutPanel& panel, staple::IconButton& chevron,
 void Body::showCeilingPanel (bool open, bool animate) { showPanel (ceilingSlideOut, ceilingChevron, ceilingSlide, open, animate); }
 void Body::showInflatePanel (bool open, bool animate) { showPanel (inflateSlideOut, inflateChevron, inflateSlide, open, animate); }
 
+void Body::showTray (bool open, bool animate)
+{
+    processor.setTrayOpen (open);
+    trayShown = open;
+    gainFaderColumn.setTrayOpen (open);
+    if (animate)
+        traySlide.towards (open ? 1.0f : 0.0f);
+    else
+    {
+        traySlide.jump (open ? 1.0f : 0.0f);
+        if (traySlide.apply != nullptr)
+            traySlide.apply (traySlide.value());
+    }
+}
+
+void Body::setCompact (bool compact)
+{
+    if (compact == compactShown)
+        return;
+    compactShown = compact;
+    showWhatIsOpen();
+    resized();
+    repaint();
+}
+
+void Body::showWhatIsOpen()
+{
+    const bool full = ! compactShown;
+    const bool advanced = full && isExpanded();
+    // The tray's controls show while it is open or sliding, and always with the advanced row open.
+    const bool trayUp = advanced || traySlide.value() > 0.0f || traySlide.target() > 0.0f;
+    picture.setVisible (full);
+    gainFaderColumn.setVisible (full);
+    slab.setVisible (compactShown || (full && trayUp));
+    for (juce::Component* c : { static_cast<juce::Component*> (&ceilingHero), static_cast<juce::Component*> (&inflateHero),
+                                static_cast<juce::Component*> (&ceilingChevron), static_cast<juce::Component*> (&inflateChevron) })
+        c->setVisible (full && trayUp);
+    for (auto [panel, slide] : { std::pair { &ceilingSlideOut, &ceilingSlide }, std::pair { &inflateSlideOut, &inflateSlide } })
+        panel->setVisible (full && trayUp && (slide->value() > 0.0f || slide->target() > 0.0f));
+    for (auto* hero : { &bigGain, &bigCeiling, &bigInflate })
+        hero->setVisible (compactShown);
+    for (auto& k : knobs)
+        k->setVisible (advanced);
+    for (juce::Component* c : { static_cast<juce::Component*> (&autoRelease), static_cast<juce::Component*> (&truePeak),
+                                static_cast<juce::Component*> (&oversampling), static_cast<juce::Component*> (&dither),
+                                static_cast<juce::Component*> (&noiseShaping), static_cast<juce::Component*> (&dcFilter) })
+        c->setVisible (advanced);
+    // The tray fades in as it slides up, as the slide-out panels do.
+    const float alpha = advanced ? 1.0f : juce::jlimit (0.0f, 1.0f, traySlide.value());
+    for (juce::Component* c : { static_cast<juce::Component*> (&slab), static_cast<juce::Component*> (&ceilingHero),
+                                static_cast<juce::Component*> (&inflateHero), static_cast<juce::Component*> (&ceilingChevron),
+                                static_cast<juce::Component*> (&inflateChevron), static_cast<juce::Component*> (&ceilingSlideOut),
+                                static_cast<juce::Component*> (&inflateSlideOut) })
+        c->setAlpha (compactShown ? 1.0f : alpha);
+}
+
 Body::~Body()
 {
+    traySlide.apply = nullptr;
     ceilingSlide.apply = nullptr;
     inflateSlide.apply = nullptr;
 }
@@ -274,12 +365,7 @@ void Body::setExpanded (bool expanded)
 {
     processor.setAdvancedOpen (expanded);
     expandedShown = expanded;
-    for (auto& k : knobs)
-        k->setVisible (expanded);
-    for (juce::Component* c : { static_cast<juce::Component*> (&autoRelease), static_cast<juce::Component*> (&truePeak),
-                                static_cast<juce::Component*> (&oversampling), static_cast<juce::Component*> (&dither),
-                                static_cast<juce::Component*> (&noiseShaping), static_cast<juce::Component*> (&dcFilter) })
-        c->setVisible (expanded);
+    showWhatIsOpen();
     resized();
     repaint();
     if (onExpandedChange)
@@ -298,11 +384,16 @@ void Body::tick (double)
     // A restored session can open or close the advanced row.
     if (expandedShown != processor.advancedOpen())
         setExpanded (processor.advancedOpen());
+    if (trayShown != processor.trayOpen())
+        showTray (processor.trayOpen(), false);
 
     const auto settings = processor.heldSettings();
-    gainHero.setValueText (gainText (settings.gainDb));
-    ceilingHero.setValueText (ceilingText (settings.ceilingDb, settings.truePeak));
-    inflateHero.setValueText (valueText::percent (parameter (ids::inflateEffectId).convertFrom0to1 (parameter (ids::inflateEffectId).getValue())));
+    const auto inflate = valueText::percent (parameter (ids::inflateEffectId).convertFrom0to1 (parameter (ids::inflateEffectId).getValue()));
+    bigGain.setValueText (gainText (settings.gainDb));
+    for (auto* hero : { &ceilingHero, &bigCeiling })
+        hero->setValueText (ceilingText (settings.ceilingDb, settings.truePeak));
+    for (auto* hero : { &inflateHero, &bigInflate })
+        hero->setValueText (inflate);
     picture.setGainReduction (gainReduction.shownDb());
 
     // What does nothing now is greyed: Noise Shaping while Dither is off.
@@ -332,7 +423,7 @@ void Body::paintOverChildren (juce::Graphics& g)
             g.drawText (w.text.toUpperCase(), w.area, juce::Justification::centredLeft, false);
         }
     }
-    if (isExpanded())
+    if (isExpanded() && ! compactShown)
     {
         g.setFont (staple::readoutLabelFont());
         g.setColour (staple::tokens::readout::value);
@@ -381,38 +472,11 @@ void Body::placeStacked (std::vector<juce::Component*> parts, juce::Rectangle<in
     }
 }
 
-void Body::resized()
+int Body::metersWidth() { return 3 * layout::meterWidth + 2 * metersGap; }
+
+void Body::placeMeters (juce::Rectangle<int> meters)
 {
-    using layout::captionHeight, layout::advancedGap, layout::groupGap;
-    const auto area = getLocalBounds();
-    const bool expanded = isExpanded();
-    const int heroRow = gainHero.idealHeight();
-    const int smallRow = curveKnob->idealHeight();
-    const int advancedRow = expanded ? captionHeight + smallRow + autoLine + advancedGap : 0;
-
-    // The display fills the body, the meters at its right, and the slab floats over the display's foot, centred and no
-    // wider than its three heroes (staple::mainPanel), as gate1's is. With Advanced open the slab spans the body, and the display and meters
-    // end where its bell starts.
-    const int bell = slab.bellHeight();
-    const int slabHeight = bell + ControlSlab::paddingTop + advancedRow + heroRow + ControlSlab::paddingBottom;
-    const int metersWidth = 3 * layout::meterWidth + 2 * metersGap;
-    juce::Rectangle<int> slabBounds;
-    if (expanded)
-        slabBounds = area.withTop (area.getBottom() - slabHeight);
-    else
-    {
-        const int width = staple::mainPanel::slabWidth (0, heroesWidth(), 0);
-        const int pictureWidth = area.getWidth() - metersWidth - layout::gap;
-        slabBounds = juce::Rectangle<int> (width, slabHeight).withCentre ({ area.getX() + pictureWidth / 2, 0 }).withY (area.getBottom() - slabHeight);
-    }
-    slab.setBounds (slabBounds);
-
-    // The display, and the Gain Reduction, Output and Loudness meters at its right, each with its label under it.
-    auto top = expanded ? area.withBottom (slabBounds.getY() + bell) : area;
-    auto meters = top.removeFromRight (metersWidth);
-    if (expanded)
-        meters.removeFromBottom (bell + layout::gap);
-    top.removeFromRight (layout::gap);
+    // The Gain Reduction, Output and Loudness meters, each with its label under it.
     for (auto [meter, label] : { std::pair<juce::Component*, juce::Component*> { &gainReduction, &gainReductionLabel },
                                  std::pair<juce::Component*, juce::Component*> { &output, &outputLabel },
                                  std::pair<juce::Component*, juce::Component*> { &loudness, &loudnessLabel } })
@@ -422,6 +486,66 @@ void Body::resized()
         label->setBounds (strip.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
         meter->setBounds (strip);
     }
+}
+
+void Body::layOutCompact (juce::Rectangle<int> area)
+{
+    // Gain, Ceiling and Inflate as big knobs on the slab, the meters at the body's right (staple::compactRow).
+    words.clear();
+    const auto row = staple::compactRow::layOut (area.reduced (0, layout::gap), compactCount, bigGain.idealHeight(), metersWidth());
+    slab.setBounds (row.slab);
+    slab.setDividers ({});
+    int i = 0;
+    for (auto* hero : { &bigGain, &bigCeiling, &bigInflate })
+        hero->setBounds (row.controls[static_cast<size_t> (i++)]);
+    placeMeters (row.meters);
+    repaint();
+}
+
+void Body::resized()
+{
+    using layout::captionHeight, layout::advancedGap, layout::groupGap;
+    const auto area = getLocalBounds();
+    if (compactShown)
+    {
+        layOutCompact (area);
+        return;
+    }
+    const bool expanded = isExpanded();
+    const int heroRow = ceilingHero.idealHeight();
+    const int smallRow = curveKnob->idealHeight();
+    const int advancedRow = expanded ? captionHeight + smallRow + autoLine + advancedGap : 0;
+
+    // The display fills the body, the Gain fader at its left and the meters at its right. The tray's slab floats over
+    // the display's foot, centred under the display and no wider than Ceiling and Inflate (staple::mainPanel), rising
+    // from the foot as it opens. With Advanced open the slab spans the body, and the display, the fader and the meters
+    // end where its bell starts.
+    const int bell = slab.bellHeight();
+    const int slabHeight = bell + ControlSlab::paddingTop + advancedRow + heroRow + ControlSlab::paddingBottom;
+    juce::Rectangle<int> slabBounds;
+    if (expanded)
+        slabBounds = area.withTop (area.getBottom() - slabHeight);
+    else
+    {
+        const int width = staple::mainPanel::slabWidth (0, heroesWidth(), 0);
+        const int pictureLeft = area.getX() + staple::FaderColumn::width + layout::gap;
+        const int pictureRight = area.getRight() - metersWidth() - layout::gap;
+        const int drop = juce::roundToInt ((1.0f - juce::jlimit (0.0f, 1.0f, traySlide.value())) * static_cast<float> (heroRow / 2));
+        slabBounds = juce::Rectangle<int> (width, slabHeight).withCentre ({ (pictureLeft + pictureRight) / 2, 0 }).withY (area.getBottom() - slabHeight + drop);
+    }
+    slab.setBounds (slabBounds);
+
+    auto top = expanded ? area.withBottom (slabBounds.getY() + bell) : area;
+    auto meters = top.removeFromRight (metersWidth());
+    if (expanded)
+        meters.removeFromBottom (bell + layout::gap);
+    top.removeFromRight (layout::gap);
+    placeMeters (meters);
+    auto column = top.removeFromLeft (staple::FaderColumn::width);
+    if (expanded)
+        column.removeFromBottom (bell + layout::gap);
+    gainFaderColumn.setBounds (column);
+    top.removeFromLeft (layout::gap);
     picture.setBounds (top);
     slabBounds = slabBounds.withTrimmedTop (bell);
 
@@ -501,10 +625,10 @@ void Body::resized()
         dividers.push_back (toSlab ({ content.getX(), content.getY() - advancedGap / 2, content.getWidth(), 1 }));
     }
 
-    // Gain, Ceiling and Inflate, centred on the slab, side by side; an open panel takes its room right of its knob, as
+    // Ceiling and Inflate, centred on the slab, side by side; an open panel takes its room right of its knob, as
     // eq1's opens beside its Gain, the slab and the knobs after it moving aside as it slides.
     int x = staple::mainPanel::layOut (content.withHeight (heroRow), 0, heroesWidth(), 0, content.getY(), 0).heroes.getX();
-    for (auto* hero : { &gainHero, &ceilingHero, &inflateHero })
+    for (auto* hero : { &ceilingHero, &inflateHero })
     {
         hero->setBounds (x, content.getY(), staple::mainPanel::heroColumn, heroRow);
         x += staple::mainPanel::heroColumn;
