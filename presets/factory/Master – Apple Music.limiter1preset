@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<limiter1 version="2">
+  <PARAM id="gain" value="3.0"/>
+  <PARAM id="ceiling" value="-1.0"/>
+  <PARAM id="style" value="0.0"/>
+  <PARAM id="target" value="1.0"/>
+  <PARAM id="attack" value="2.0"/>
+  <PARAM id="release" value="200.0"/>
+</limiter1>

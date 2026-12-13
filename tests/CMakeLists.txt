@@ -10,6 +10,7 @@ include(Catch)
 
 # One source per line, sorted, so tickets adding tests in parallel merge cleanly.
 add_executable(limiter1_engine_tests
+    engine/LimitingTest.cpp
     engine/NonFiniteInputTest.cpp
     engine/OutputGainTest.cpp
     engine/RealtimeSafetyTest.cpp
@@ -39,7 +40,10 @@ endif()
 if(LIMITER1_BUILD_PLUGIN)
     # Host-level checks drive the Plugin Shell the way a host does. One source per line, as above.
     add_executable(limiter1_plugin_tests
+        plugin/BodyTest.cpp
         plugin/EditorTest.cpp
+        plugin/FactoryPresetsTest.cpp
+        plugin/ParametersTest.cpp
         plugin/StateTest.cpp
         plugin/TailAndLatencyTest.cpp
     )

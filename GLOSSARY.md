@@ -4,7 +4,12 @@ limiter1's own terms. The terms it shares with every plugin on plugkit (Engine, 
 
 - **Engine**: the DSP, plain C++ with no JUCE (`engine/`).
 - **Plugin Shell**: the JUCE processor around the Engine: host parameters, saved state and the editor (`plugin/`).
-- **Output Gain**: the level applied to the output, -24 dB to +24 dB, gliding to each new value.
+- **Output Gain**: the level applied after the limiter, -24 dB to 0 dB, gliding to each new value. It only lowers the output, so the Ceiling holds.
 - **Global Bypass**: plays the input unchanged. It belongs to no Preset or A/B side, and Cmd-B toggles it.
 - **Factory Preset**: a Preset bundled with the plugin, from `presets/factory/`.
 - **User Preset**: a Preset the user saved, in Documents/limiter1/Presets.
+- **Gain**: how much louder limiter1 drives the input into the limiter, 0 to +24 dB.
+- **Ceiling**: the highest peak out, -12 to 0 dB: in dBTP with True Peak on, dBFS with it off. The Ceiling Line on the graph drags it.
+- **Target**: a loudness to aim for (Streaming -14, Apple Music -16, Podcast -16, Broadcast -23, Loud master -9 LUFS) or Off. The top bar reads the Integrated loudness against it.
+- **Match**: sets Gain so the Integrated loudness meets the Target, as one undo step.
+- **Advanced open**: whether the advanced row shows. It is kept with the session, in no Preset, A/B side or undo step.

@@ -1,0 +1,128 @@
+#pragma once
+
+// limiter1's editor body, laid out as gate1's, delay1's and reverb1's are (plugkit's design system, "The window, in
+// every plugin"): the display (Display.h) fills the top, with the Gain Reduction, Output and Loudness meters at its
+// right, and the controls sit on one slab along the bottom.
+//
+// Up front, Gain and Ceiling alone, as large knobs centred on the slab, each with its reading and a short plain hint
+// (the spec's "What you see first"). Style and Target are the footer's selectors.
+//
+// The footer's Advanced (plugkit-ui's FooterAdvanced) opens the advanced row above them, in four groups spread evenly
+// across the slab (staple::spreadEvenly), each keeping its columns: Character (Inflate, Curve, Clip); Limiting (Attack,
+// Release with its Auto switch under its reading, Transient Link, Release Link); Quality (Lookahead, then True Peak,
+// Oversampling and the latency, in ms and samples, with how to have none); and Finish (Dither, Noise Shaping and the DC
+// Filter as three matching selectors, Noise Shaping greyed while Dither is off). The small knobs show their name and
+// reading, with no hint. Whether the row is open the processor holds and saves with the session, in no Preset, A/B side
+// or undo step (PluginProcessor::advancedOpen).
+
+#include "Display.h"
+#include "PluginProcessor.h"
+#include "plugkit/ui/EditorTick.h"
+#include "plugkit/ui/FooterSelector.h"
+#include "plugkit/ui/GainReductionMeter.h"
+#include "plugkit/ui/LevelHistory.h"
+#include "plugkit/ui/LoudnessMeter.h"
+#include "plugkit/ui/MeterLabel.h"
+#include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/staple/controls/ControlSlab.h"
+#include "plugkit/ui/staple/controls/HeroControl.h"
+#include "plugkit/ui/staple/controls/LabelledKnob.h"
+#include "plugkit/ui/staple/controls/PillButton.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace limiter1
+{
+
+class Body final : public juce::Component, private plugkit::ui::EditorTick::Client
+{
+public:
+    Body (PluginProcessor& processor, plugkit::ui::LevelHistory<LevelRecord>& history);
+    ~Body() override;
+
+    void resized() override;
+    void paintOverChildren (juce::Graphics& g) override;
+
+    // Whether the advanced row shows: the processor's (PluginProcessor::advancedOpen).
+    bool isExpanded() const { return processor.advancedOpen(); }
+    void setExpanded (bool expanded);
+    // Told when the row opens or closes, a restored session's included, so the footer's Advanced follows.
+    std::function<void (bool expanded)> onExpandedChange;
+
+    // The latency line and the note under it, as the Quality group reads them now.
+    juce::String latencyText() const { return latencyLine; }
+    juce::String latencyNoteText() const { return latencyNote; }
+    static juce::String latencyTextFor (int samples, double sampleRate);
+
+    Display& display() { return picture; }
+    plugkit::ui::GainReductionMeter& gainReductionMeter() { return gainReduction; }
+    plugkit::ui::OutputMeter& outputMeter() { return output; }
+    plugkit::ui::LoudnessMeter& loudnessMeter() { return loudness; }
+    staple::ControlSlab& controlSlab() { return slab; }
+    staple::HeroControl& gainControl() { return gainHero; }
+    staple::HeroControl& ceilingControl() { return ceilingHero; }
+    // The small knob on the host parameter with this ID (Inflate Effect, Inflate Curve, Clip, Attack, Release, Transient
+    // Link, Release Link, Lookahead).
+    staple::LabelledKnob& labelledKnob (const juce::String& parameterId);
+    staple::PillButton& autoReleaseButton() { return autoRelease; }
+    staple::PillButton& truePeakButton() { return truePeak; }
+    plugkit::ui::FooterSelector& oversamplingSelector() { return oversampling; }
+    plugkit::ui::FooterSelector& ditherSelector() { return dither; }
+    plugkit::ui::FooterSelector& noiseShapingSelector() { return noiseShaping; }
+    plugkit::ui::FooterSelector& dcFilterSelector() { return dcFilter; }
+
+    static constexpr int heroWidth = 144, autoLine = 26, selectorGap = 10, metersGap = 10;
+    static constexpr float smallKnob = 44.0f;
+
+private:
+    // Follows the processor: the heroes' readings, what is greyed, the Quality group's latency, the State Light's Gain
+    // Reduction, and the advanced row a restored session opens or closes.
+    void tick (double seconds) override;
+    staple::LabelledKnob& addKnob (const juce::String& parameterId, const juce::String& label);
+    juce::RangedAudioParameter& parameter (const juce::String& id);
+    // The advanced row's widths: each group's natural width, left to right.
+    std::vector<int> groupWidths();
+    int finishBoxWidth();
+    void placeStacked (std::vector<juce::Component*> parts, juce::Rectangle<int> area);
+
+    PluginProcessor& processor;
+    Display picture;
+    plugkit::ui::GainReductionMeter gainReduction;
+    plugkit::ui::MeterLabel gainReductionLabel { "GR" };
+    plugkit::ui::OutputMeter output;
+    plugkit::ui::MeterLabel outputLabel { "Out" };
+    plugkit::ui::LoudnessMeter loudness;
+    plugkit::ui::MeterLabel loudnessLabel { "LUFS" };
+    staple::ControlSlab slab { staple::ControlSlab::Shape::flat };
+
+    staple::HeroControl gainHero, ceilingHero;
+    juce::SliderParameterAttachment gainAttachment, ceilingAttachment;
+    std::vector<std::unique_ptr<staple::LabelledKnob>> knobs;
+    staple::LabelledKnob *inflateKnob = nullptr, *curveKnob = nullptr, *clipKnob = nullptr, *attackKnob = nullptr, *releaseKnob = nullptr,
+                         *transientLinkKnob = nullptr, *releaseLinkKnob = nullptr, *lookaheadKnob = nullptr;
+    staple::PillButton autoRelease { "Auto" }, truePeak { "True Peak" };
+    std::unique_ptr<juce::ButtonParameterAttachment> autoReleaseAttachment, truePeakAttachment;
+    plugkit::ui::FooterSelector oversampling, dither, noiseShaping, dcFilter;
+    bool expandedShown = false;
+    juce::String latencyLine, latencyNote;
+
+    // The group captions the body draws over the slab, each in its area, in amber.
+    struct Words
+    {
+        enum class Kind
+        {
+            caption,
+        };
+        juce::String text;
+        juce::Rectangle<int> area;
+        Kind kind;
+    };
+    std::vector<Words> words;
+    juce::Rectangle<int> latencyArea, latencyNoteArea;
+};
+
+} // namespace limiter1

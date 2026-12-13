@@ -23,6 +23,8 @@ juce_add_plugin(limiter1
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
 target_sources(limiter1 PRIVATE
+    Body.cpp
+    Display.cpp
     Parameters.cpp
     PluginEditor.cpp
     PluginProcessor.cpp)

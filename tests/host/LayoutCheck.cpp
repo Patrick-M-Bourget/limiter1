@@ -64,6 +64,19 @@ bool set (juce::AudioProcessor& plugin, const juce::String& name, const juce::St
     return false;
 }
 
+// Sets a host parameter, found by name, to a normalised value: for a switch or a choice whose first entry is wanted.
+bool setNormalised (juce::AudioProcessor& plugin, const juce::String& name, float value)
+{
+    for (auto* parameter : plugin.getParameters())
+        if (parameter->getName (100) == name)
+        {
+            parameter->setValueNotifyingHost (value);
+            return true;
+        }
+    std::cerr << "No parameter " << name << "\n";
+    return false;
+}
+
 // Level change in dB, on each channel, of a 100 Hz sine through the plugin (a different phase per channel), once
 // Output Gain has settled. The worst channel's: the one furthest from expectedDb.
 double gainDb (juce::AudioProcessor& plugin, double expectedDb)
@@ -165,6 +178,12 @@ int main (int argc, char* argv[])
             failures += notApplicable ? 0 : 1;
             continue;
         }
+        // The check measures the routing and Output Gain alone, so everything else plays straight through: DC Filter
+        // off (its 10 Hz high-pass takes 0.04 dB off the 100 Hz sine) and no latency (Lookahead 0, Oversampling Off,
+        // True Peak off), so the output is measured over the same samples as the input, as the Engine tests' plain() does.
+        for (const auto* name : { "DC Filter", "True Peak", "Oversampling", "Lookahead" })
+            if (! setNormalised (*plugin, name, 0.0f))
+                return 1;
         plugin->prepareToPlay (sampleRate, blockSize);
         if (! set (*plugin, "Output Gain", "-12"))
             return 1;
