@@ -124,15 +124,15 @@ TEST_CASE ("Up front: Gain, Ceiling and Inflate alone on a slab floating over th
     CHECK_FALSE (body.truePeakButton().isShowing());
     CHECK_FALSE (body.oversamplingSelector().isShowing());
 
-    // Side by side, centred on the slab; the slab narrower than the body, centred under the graph and flush with the
+    // Side by side, Style and Target either side, centred on the slab; the slab narrower than the body, centred under the graph and flush with the
     // body's foot, the graph running under it, as gate1's does.
-    const int middle = (body.gainControl().getX() + body.inflateControl().getRight()) / 2;
+    const int middle = (body.styleSelector().getX() + body.targetSelector().getRight()) / 2;
     CHECK (std::abs (middle - body.controlSlab().getBounds().getCentreX()) <= 1);
     CHECK (body.gainControl().getY() == body.ceilingControl().getY());
     CHECK (body.ceilingControl().getY() == body.inflateControl().getY());
     const auto slab = body.controlSlab().getBounds();
     const auto graph = body.display().getBounds();
-    CHECK (slab.getWidth() < graph.getWidth() * 2 / 3);
+    CHECK (slab.getWidth() < graph.getWidth() * 3 / 4);
     CHECK (std::abs (slab.getCentreX() - graph.getCentreX()) <= 1);
     CHECK (slab.getBottom() == body.getHeight());
     CHECK (graph.getBottom() == body.getHeight());
@@ -154,13 +154,13 @@ TEST_CASE ("The Gain Reduction and Output meters read as the number above their 
     CHECK (body.outputMeter().showsNumberAbove());
 }
 
-TEST_CASE ("The footer, left to right: Global Bypass, Style, Target, then Advanced, the Output readout and UI Scale")
+TEST_CASE ("The footer, left to right: Global Bypass, then Advanced, the Output readout and UI Scale")
 {
     Editor host;
     auto& footer = footerOf (host);
     host.settle();
-    const std::vector<juce::Component*> order { &footer.globalBypass(), &footer.styleSelector(), &footer.targetSelector(),
-                                                &footer.advancedToggle(), &footer.outputReadout(), &footer.uiScaleMenu() };
+    const std::vector<juce::Component*> order { &footer.globalBypass(), &footer.advancedToggle(), &footer.outputReadout(),
+                                                &footer.uiScaleMenu() };
     for (size_t i = 0; i + 1 < order.size(); ++i)
     {
         CAPTURE (i);
@@ -168,15 +168,44 @@ TEST_CASE ("The footer, left to right: Global Bypass, Style, Target, then Advanc
         CHECK (order[i]->getRight() <= order[i + 1]->getX());
         CHECK (order[i]->getExplicitFocusOrder() < order[i + 1]->getExplicitFocusOrder());
     }
-    CHECK (footer.styleSelector().getLabel() == "Style");
-    CHECK (footer.styleSelector().chip().getButtonText() == "Transparent");
-    CHECK (footer.targetSelector().getLabel() == "Target");
-    CHECK (footer.targetSelector().chip().getButtonText() == "Streaming " + minus + "14");
-    CHECK (limiter1::Footer::targetText (limiter1::Target::loudMaster) == "Loud master " + minus + "9");
-    CHECK (limiter1::Footer::targetText (limiter1::Target::off) == "Off");
 }
 
-TEST_CASE ("Picking a Style in the footer sets its own Attack and Release with it, as one undo step; the host's Style moves neither")
+TEST_CASE ("Style and Target sit beside the knobs, in plugkit's main panel row, a hairline between each and the knobs")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    auto& style = body.styleSelector();
+    auto& target = body.targetSelector();
+    CHECK (style.isShowing());
+    CHECK (target.isShowing());
+    CHECK (style.getParentComponent() == &body);
+    CHECK (target.getParentComponent() == &body);
+    CHECK (style.getLabel() == "Style");
+    CHECK (style.chip().getButtonText() == "Transparent");
+    CHECK (target.getLabel() == "Target");
+    CHECK (target.chip().getButtonText() == "Streaming " + minus + "14");
+    CHECK (limiter1::Body::targetText (limiter1::Target::loudMaster) == "Loud master " + minus + "9");
+    CHECK (limiter1::Body::targetText (limiter1::Target::off) == "Off");
+
+    // Style, the knobs, Target, left to right, on the slab, centred on the knobs' faces.
+    const auto slab = body.controlSlab().getBounds();
+    CHECK (slab.contains (style.getBounds()));
+    CHECK (slab.contains (target.getBounds()));
+    CHECK (style.getRight() + staple::mainPanel::sideGap == body.gainControl().getX());
+    CHECK (target.getX() >= body.inflateControl().getRight() + staple::mainPanel::sideGap);
+    const int face = body.gainControl().getY() + body.gainControl().knob().getBounds().getCentreY();
+    CHECK (std::abs (style.getBounds().getCentreY() - face) <= 1);
+    CHECK (std::abs (target.getBounds().getCentreY() - face) <= 1);
+    // The slab no wider than the row: its padding and the room for a knob's » either side.
+    CHECK (slab.getWidth() == staple::mainPanel::slabWidth (style.getIdealWidth(), 3 * staple::mainPanel::heroColumn + 2 * staple::mainPanel::heroGap,
+                                                            target.getIdealWidth()));
+    // Tab: Style before Gain, Target after Inflate.
+    CHECK (style.getExplicitFocusOrder() < body.gainControl().knob().getExplicitFocusOrder());
+    CHECK (target.getExplicitFocusOrder() > body.inflateControl().knob().getExplicitFocusOrder());
+}
+
+TEST_CASE ("Picking a Style beside the knobs sets its own Attack and Release with it, as one undo step; the host's Style moves neither")
 {
     Editor host;
     auto& history = host.processor.session().editHistory();
@@ -184,7 +213,7 @@ TEST_CASE ("Picking a Style in the footer sets its own Attack and Release with i
     host.set (ids::releaseId, 700.0f);
     const int steps = history.undoSteps();
 
-    footerOf (host).styleSelector().chip().pick (static_cast<int> (limiter1::Style::punchy));
+    bodyOf (host).styleSelector().chip().pick (static_cast<int> (limiter1::Style::punchy));
     CHECK (host.value (ids::styleId) == static_cast<float> (limiter1::Style::punchy));
     CHECK_THAT (host.value (ids::attackId), WithinAbs (5.0, 1.0e-3));
     CHECK_THAT (host.value (ids::releaseId), WithinAbs (120.0, 1.0e-2));

@@ -39,6 +39,22 @@ const char* const releaseHelp = "How fast it lets go";
 const char* const lookaheadHelp = "How far ahead it sees a peak coming";
 const char* const truePeakHelp = "Holds the peaks between samples under the Ceiling too";
 
+// The Style selector picks through the processor, so the Style's own Attack and Release come with it.
+staple::ChoiceChip::Config styleChip (PluginProcessor& processor)
+{
+    staple::ChoiceChip::Config config;
+    config.choose = [&processor] (int choice) { processor.chooseStyle (static_cast<Style> (choice)); };
+    config.steps = false;
+    return config;
+}
+
+staple::ChoiceChip::Config targetChip()
+{
+    staple::ChoiceChip::Config config;
+    config.text = config.item = [] (int choice) { return Body::targetText (static_cast<Target> (choice)); };
+    return config;
+}
+
 juce::String gainText (double db) { return valueText::signedDb (db); }
 
 // The Ceiling in dBTP while True Peak is on, else in dBFS (the spec's "Ceiling").
@@ -68,6 +84,16 @@ staple::ChoiceChip::Config dcFilterChip()
 }
 } // namespace
 
+juce::String Body::targetText (Target target)
+{
+    const auto& info = infoOf (target);
+    if (target == Target::off)
+        return info.name;
+    // The Targets are whole LUFS, read as the spec names them ("Loud master −9", not "−9.0").
+    const auto whole = juce::roundToInt (std::abs (info.lufs));
+    return juce::String (info.name) + " " + (info.lufs < 0.0 ? juce::String::fromUTF8 ("\xe2\x88\x92") : juce::String()) + juce::String (whole);
+}
+
 Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
@@ -75,6 +101,8 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
       gainReduction (history, &LevelRecord::gainReductionDb, "Gain Reduction"),
       output (p),
       loudness (p),
+      style (parameter (ids::styleId), p.session().editHistory(), "Style", styleChip (p)),
+      target (parameter (ids::targetId), p.session().editHistory(), "Target", targetChip()),
       gainHero ("Gain", "How much louder", staple::tokens::knob::gain),
       ceilingHero ("Ceiling", "Highest peak out", staple::tokens::knob::gain),
       inflateHero ("Inflate", "How full it sounds", staple::tokens::knob::gain),
@@ -93,6 +121,7 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                                 static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&output),
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&loudness),
                                 static_cast<juce::Component*> (&loudnessLabel), static_cast<juce::Component*> (&slab),
+                                static_cast<juce::Component*> (&style), static_cast<juce::Component*> (&target),
                                 static_cast<juce::Component*> (&gainHero), static_cast<juce::Component*> (&ceilingHero),
                                 static_cast<juce::Component*> (&inflateHero) })
         addAndMakeVisible (*c);
@@ -135,11 +164,12 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     for (auto* selector : { &oversampling, &dither, &noiseShaping, &dcFilter })
         addChildComponent (*selector);
 
-    // Tab goes as the eye does: the display's top bar and Ceiling Line, Gain, Ceiling and Inflate, then the advanced row left to
-    // right. The footer's Advanced, which opens it, is the footer's.
+    // Tab goes as the eye does: the display's top bar and Ceiling Line, Style, Gain, Ceiling, Inflate and Target, then the
+    // advanced row left to right. The footer's Advanced, which opens it, is the footer's.
     int order = 0;
-    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainHero.knob()),
-                                static_cast<juce::Component*> (&ceilingHero.knob()), static_cast<juce::Component*> (&inflateHero.knob()),
+    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&style),
+                                static_cast<juce::Component*> (&gainHero.knob()), static_cast<juce::Component*> (&ceilingHero.knob()),
+                                static_cast<juce::Component*> (&inflateHero.knob()), static_cast<juce::Component*> (&target),
                                 static_cast<juce::Component*> (&curveKnob->knob()), static_cast<juce::Component*> (&clipKnob->knob()),
                                 static_cast<juce::Component*> (&attackKnob->knob()), static_cast<juce::Component*> (&releaseKnob->knob()),
                                 static_cast<juce::Component*> (&autoRelease), static_cast<juce::Component*> (&transientLinkKnob->knob()),
@@ -353,7 +383,7 @@ int Body::finishBoxWidth()
 int Body::heroesWidth() const
 {
     const float open = ceilingSlide.value() + inflateSlide.value();
-    return heroCount * heroWidth + (heroCount - 1) * layout::groupGap + juce::roundToInt (open * static_cast<float> (openPanelWidth()));
+    return staple::mainPanel::heroesWidth (heroCount, juce::roundToInt (open * static_cast<float> (openPanelWidth())));
 }
 
 std::vector<int> Body::groupWidths()
@@ -390,8 +420,8 @@ void Body::resized()
     const int smallRow = curveKnob->idealHeight();
     const int advancedRow = expanded ? captionHeight + smallRow + autoLine + advancedGap : 0;
 
-    // The display fills the body, the meters at its right, and the slab floats over the display's foot, centred and as
-    // wide as its three heroes, as gate1's does. With Advanced open the slab spans the body, and the display and meters
+    // The display fills the body, the meters at its right, and the slab floats over the display's foot, centred and no
+    // wider than its main row (staple::mainPanel), as gate1's is. With Advanced open the slab spans the body, and the display and meters
     // end where its bell starts.
     const int bell = slab.bellHeight();
     const int slabHeight = bell + ControlSlab::paddingTop + advancedRow + heroRow + ControlSlab::paddingBottom;
@@ -401,7 +431,7 @@ void Body::resized()
         slabBounds = area.withTop (area.getBottom() - slabHeight);
     else
     {
-        const int width = heroesWidth() + 2 * ControlSlab::paddingSide + heroSlabRoom;
+        const int width = staple::mainPanel::slabWidth (style.getIdealWidth(), heroesWidth(), target.getIdealWidth());
         const int pictureWidth = area.getWidth() - metersWidth - layout::gap;
         slabBounds = juce::Rectangle<int> (width, slabHeight).withCentre ({ area.getX() + pictureWidth / 2, 0 }).withY (area.getBottom() - slabHeight);
     }
@@ -503,11 +533,17 @@ void Body::resized()
 
     // Gain, Ceiling and Inflate, centred on the slab, side by side; an open panel takes its room right of its knob, as
     // eq1's opens beside its Gain, the slab and the knobs after it moving aside as it slides.
-    int x = content.getCentreX() - heroesWidth() / 2;
+    // Style at the left and Target at the right, in plugkit's main panel row (staple::mainPanel), each centred on the
+    // knobs' faces, with a hairline between it and the knobs.
+    const auto mainRow = staple::mainPanel::layOut (content.withHeight (heroRow), style.getIdealWidth(), heroesWidth(),
+                                                    target.getIdealWidth(), content.getY(), staple::tokens::footer::itemHeight);
+    for (const auto& d : mainRow.dividers)
+        dividers.push_back (toSlab (d));
+    int x = mainRow.heroes.getX();
     for (auto* hero : { &gainHero, &ceilingHero, &inflateHero })
     {
-        hero->setBounds (x, content.getY(), heroWidth, heroRow);
-        x += heroWidth;
+        hero->setBounds (x, content.getY(), staple::mainPanel::heroColumn, heroRow);
+        x += staple::mainPanel::heroColumn;
         staple::SlideOutPanel* panel = hero == &ceilingHero ? &ceilingSlideOut : hero == &inflateHero ? &inflateSlideOut : nullptr;
         staple::IconButton* chevron = hero == &ceilingHero ? &ceilingChevron : hero == &inflateHero ? &inflateChevron : nullptr;
         if (panel != nullptr)
@@ -524,8 +560,11 @@ void Body::resized()
             const int titleLine = hero->getY() + hero->titleTop() + HeroControl::titleHeight / 2;
             chevron->setBounds (hero->getBounds().getCentreX() + titleWidth / 2 + 6, titleLine - side / 2, side, side);
         }
-        x += groupGap;
+        x += staple::mainPanel::heroGap;
     }
+    const int faceY = gainHero.getY() + gainHero.knob().getBounds().getCentreY();
+    style.setBounds (mainRow.left.withCentre ({ mainRow.left.getCentreX(), faceY }));
+    target.setBounds (mainRow.right.withCentre ({ mainRow.right.getCentreX(), faceY }));
     slab.setDividers (dividers);
     repaint();
 }

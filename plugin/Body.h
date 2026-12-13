@@ -2,10 +2,13 @@
 
 // limiter1's editor body, laid out as eq1's and gate1's are (plugkit's design system, "The window, in every plugin"): the
 // display (Display.h) fills the body, with the Gain Reduction, Output and Loudness meters at its right, and the controls
-// sit on a bell slab floating over the display's foot, centred and as wide as its three large knobs.
+// sit on a bell slab floating over the display's foot, centred and no wider than its controls.
 //
-// Up front, Gain, Ceiling and Inflate alone, as large knobs side by side, each with its reading and a short plain hint
-// (Pat's Option 3, Dec 13). Style and Target are the footer's selectors.
+// Up front, as plugkit's main panel row lays them out (staple::mainPanel, as eq1's Band panel): the Style selector at the
+// left, Gain, Ceiling and Inflate as large knobs side by side, each with its reading and a short plain hint, and the
+// Target selector at the right, a hairline between each selector and the knobs (Pat's picks, Dec 13: Option 3's three
+// knobs, then option 2, Style and Target beside them). A Style picked here sets its own Attack and Release with it, as
+// one undo step (PluginProcessor::chooseStyle).
 //
 // The footer's Advanced (plugkit-ui's FooterAdvanced) widens the slab across the body and opens the advanced row above
 // the knobs, in four groups spread evenly (staple::spreadEvenly), each keeping its columns: Character (Curve, Clip);
@@ -28,6 +31,7 @@
 #include "plugkit/ui/staple/controls/HeroControl.h"
 #include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
+#include "plugkit/ui/staple/controls/MainPanelRow.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 #include "plugkit/ui/staple/controls/SlideOutPanel.h"
 #include "plugkit/ui/staple/controls/Tween.h"
@@ -69,6 +73,11 @@ public:
     staple::HeroControl& gainControl() { return gainHero; }
     staple::HeroControl& ceilingControl() { return ceilingHero; }
     staple::HeroControl& inflateControl() { return inflateHero; }
+    // The selectors beside the knobs: Style at the left, Target at the right.
+    plugkit::ui::FooterSelector& styleSelector() { return style; }
+    plugkit::ui::FooterSelector& targetSelector() { return target; }
+    // A Target as its selector reads it: its name and its loudness ("Streaming −14"), or "Off".
+    static juce::String targetText (Target target);
     // The slide-out panels (staple::SlideOutPanel, eq1's dynamics section), each opened by the » beside its knob's name.
     staple::SlideOutPanel& ceilingPanel() { return ceilingSlideOut; }
     staple::SlideOutPanel& inflatePanel() { return inflateSlideOut; }
@@ -88,9 +97,9 @@ public:
     plugkit::ui::FooterSelector& noiseShapingSelector() { return noiseShaping; }
     plugkit::ui::FooterSelector& dcFilterSelector() { return dcFilter; }
 
-    static constexpr int heroWidth = 144, autoLine = 26, selectorGap = 10, metersGap = 10;
-    // Gain, Ceiling and Inflate up front; the closed slab is as wide as they are, with this much more room either side.
-    static constexpr int heroCount = 3, heroSlabRoom = 80;
+    static constexpr int autoLine = 26, selectorGap = 10, metersGap = 10;
+    // Gain, Ceiling and Inflate up front, in plugkit's main panel row (staple::mainPanel).
+    static constexpr int heroCount = 3;
     // The space either side of an open slide-out panel, and the room it takes as it opens, as comp1's.
     static constexpr int panelGap = 10;
     static int openPanelWidth() { return staple::tokens::slideOut::width + 2 * panelGap; }
@@ -119,6 +128,7 @@ private:
     plugkit::ui::MeterLabel loudnessLabel { "LUFS" };
     staple::ControlSlab slab { staple::ControlSlab::Shape::bell };
 
+    plugkit::ui::FooterSelector style, target;
     staple::HeroControl gainHero, ceilingHero, inflateHero;
     juce::SliderParameterAttachment gainAttachment, ceilingAttachment, inflateAttachment;
 
