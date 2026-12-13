@@ -71,6 +71,8 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
       gainAttachment (parameter (ids::gainId), gainHero.knob()),
       ceilingAttachment (parameter (ids::ceilingId), ceilingHero.knob()),
       inflateAttachment (parameter (ids::inflateEffectId), inflateHero.knob()),
+      ceilingSlideOut (parameterRanges::lookahead.low, parameterRanges::lookahead.high, "Attack", "A", "Release", "R"),
+      inflateSlideOut (parameterRanges::clip.low, parameterRanges::clip.high, "Inflate Curve", "C", "Inflate Curve (unused)", ""),
       oversampling (parameter (ids::oversamplingId), p.session().editHistory(), "Oversampling"),
       dither (parameter (ids::ditherId), p.session().editHistory(), "Dither"),
       noiseShaping (parameter (ids::noiseShapingId), p.session().editHistory(), "Shaping"),
@@ -136,11 +138,100 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                                 static_cast<juce::Component*> (&dcFilter) })
         c->setExplicitFocusOrder (++order);
 
+    setUpPanels();
     setExpanded (processor.advancedOpen());
     tick (0.0);
 }
 
-Body::~Body() = default;
+void Body::setUpPanels()
+{
+    auto* edits = &processor.session().editHistory();
+    const auto describeFader = [] (staple::ThresholdFader& fader, juce::RangedAudioParameter& p, std::function<juce::String (double)> text) {
+        fader.setTitle (p.getName (64));
+        fader.setName (p.getName (64));
+        fader.textFromValueFunction = std::move (text);
+        fader.valueFromTextFunction = [&p] (const juce::String& t) { return static_cast<double> (p.convertFrom0to1 (p.getValueForText (t))); };
+    };
+
+    // Ceiling's panel: how it catches the peaks.
+    auto& lookahead = ceilingSlideOut.threshold();
+    describeFader (lookahead, parameter (ids::lookaheadId), [] (double ms) { return valueText::time (ms); });
+    lookahead.setTooltip ("Lookahead: how far ahead it sees a peak coming");
+    lookaheadFaderAttachment = std::make_unique<staple::ThresholdAttachment> (lookahead, parameter (ids::lookaheadId), nullptr, edits);
+    for (auto [knob, id, tip] : { std::tuple { &ceilingSlideOut.firstKnob(), ids::attackId, "Attack: how fast it grabs" },
+                                  std::tuple { &ceilingSlideOut.secondKnob(), ids::releaseId, "Release: how fast it lets go" } })
+    {
+        knob->setBipolar (false);
+        knob->setTitle (parameter (id).getName (64));
+        knob->setTooltip (tip);
+    }
+    panelAttackAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::attackId), ceilingSlideOut.firstKnob());
+    panelReleaseAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::releaseId), ceilingSlideOut.secondKnob());
+    panelTruePeak.setCompact (std::nullopt);
+    panelTruePeak.setClickingTogglesState (true);
+    panelTruePeak.setTooltip ("True Peak: hold the peaks between samples under the Ceiling too");
+    panelTruePeakAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::truePeakId), panelTruePeak);
+    ceilingSlideOut.setMiddle (&panelTruePeak);
+    ceilingSlideOut.setAccentColour (colour::curveMain);
+
+    // Inflate's panel: Clip over the Gain Reduction, so it shows how much of it the clipper can take; and Curve.
+    auto& clip = inflateSlideOut.threshold();
+    describeFader (clip, parameter (ids::clipId), [] (double db) { return db <= 0.0 ? juce::String ("Off") : valueText::signedDb (db, { .unit = true }).trimCharactersAtStart ("+"); });
+    clip.setTooltip ("Clip: how much of the peaks it clips before it limits");
+    clip.readLevel = [this] { return gainReduction.shownDb(); };
+    clipFaderAttachment = std::make_unique<staple::ThresholdAttachment> (clip, parameter (ids::clipId), nullptr, edits);
+    auto& curve = inflateSlideOut.firstKnob();
+    curve.setTitle (parameter (ids::inflateCurveId).getName (64));
+    curve.setTooltip ("Curve: where Inflate adds its fullness, low or high in level");
+    panelCurveAttachment = std::make_unique<juce::SliderParameterAttachment> (parameter (ids::inflateCurveId), curve);
+    // The panel's second knob has nothing to hold here.
+    inflateSlideOut.secondKnob().setVisible (false);
+    inflateSlideOut.setAccentColour (colour::curveMain);
+
+    for (auto [chevron, slide, panel, tip] :
+         { std::tuple { &ceilingChevron, &ceilingSlide, &ceilingSlideOut, "Lookahead, Attack, Release and True Peak" },
+           std::tuple { &inflateChevron, &inflateSlide, &inflateSlideOut, "Clip and Curve" } })
+    {
+        chevron->setTooltip (tip);
+        chevron->setIconSize (14.0f);
+        chevron->setRestColour (colour::text3);
+        addAndMakeVisible (*chevron);
+        addChildComponent (*panel);
+        slide->apply = [this, chevron = chevron, slide = slide, panel = panel] (float) {
+            panel->setVisible (slide->value() > 0.0f || slide->target() > 0.0f);
+            chevron->setIconRotation (slide->value() * juce::MathConstants<float>::pi);
+            resized();
+            repaint();
+        };
+    }
+    ceilingChevron.onClick = [this] { showCeilingPanel (! isCeilingPanelOpen(), true); };
+    inflateChevron.onClick = [this] { showInflatePanel (! isInflatePanelOpen(), true); };
+}
+
+void Body::showPanel (staple::SlideOutPanel& panel, staple::IconButton& chevron, staple::Tween& slide, bool open, bool animate)
+{
+    chevron.setRestColour (open ? colour::text1 : colour::text3);
+    chevron.setToggleState (open, juce::dontSendNotification);
+    if (open)
+        panel.setVisible (true);
+    if (animate)
+        slide.towards (open ? 1.0f : 0.0f);
+    else
+    {
+        slide.jump (open ? 1.0f : 0.0f);
+        if (slide.apply != nullptr)
+            slide.apply (slide.value());
+    }
+}
+
+void Body::showCeilingPanel (bool open, bool animate) { showPanel (ceilingSlideOut, ceilingChevron, ceilingSlide, open, animate); }
+void Body::showInflatePanel (bool open, bool animate) { showPanel (inflateSlideOut, inflateChevron, inflateSlide, open, animate); }
+
+Body::~Body()
+{
+    ceilingSlide.apply = nullptr;
+    inflateSlide.apply = nullptr;
+}
 
 juce::RangedAudioParameter& Body::parameter (const juce::String& id)
 {
@@ -248,6 +339,12 @@ int Body::finishBoxWidth()
     return widest;
 }
 
+int Body::heroesWidth() const
+{
+    const float open = ceilingSlide.value() + inflateSlide.value();
+    return heroCount * heroWidth + (heroCount - 1) * layout::groupGap + juce::roundToInt (open * static_cast<float> (openPanelWidth()));
+}
+
 std::vector<int> Body::groupWidths()
 {
     using layout::controlColumn, layout::sideColumn;
@@ -293,7 +390,7 @@ void Body::resized()
         slabBounds = area.withTop (area.getBottom() - slabHeight);
     else
     {
-        const int width = heroCount * heroWidth + (heroCount - 1) * groupGap + 2 * ControlSlab::paddingSide + heroSlabRoom;
+        const int width = heroesWidth() + 2 * ControlSlab::paddingSide + heroSlabRoom;
         const int pictureWidth = area.getWidth() - metersWidth - layout::gap;
         slabBounds = juce::Rectangle<int> (width, slabHeight).withCentre ({ area.getX() + pictureWidth / 2, 0 }).withY (area.getBottom() - slabHeight);
     }
@@ -391,13 +488,29 @@ void Body::resized()
         dividers.push_back (toSlab ({ content.getX(), content.getY() - advancedGap / 2, content.getWidth(), 1 }));
     }
 
-    // Gain, Ceiling and Inflate, centred on the slab, side by side.
-    const int heroes = heroCount * heroWidth + (heroCount - 1) * groupGap;
-    int x = content.getCentreX() - heroes / 2;
+    // Gain, Ceiling and Inflate, centred on the slab, side by side; an open panel takes its room right of its knob, as
+    // eq1's opens beside its Gain, the slab and the knobs after it moving aside as it slides.
+    int x = content.getCentreX() - heroesWidth() / 2;
     for (auto* hero : { &gainHero, &ceilingHero, &inflateHero })
     {
         hero->setBounds (x, content.getY(), heroWidth, heroRow);
-        x += heroWidth + groupGap;
+        x += heroWidth;
+        staple::SlideOutPanel* panel = hero == &ceilingHero ? &ceilingSlideOut : hero == &inflateHero ? &inflateSlideOut : nullptr;
+        staple::IconButton* chevron = hero == &ceilingHero ? &ceilingChevron : hero == &inflateHero ? &inflateChevron : nullptr;
+        if (panel != nullptr)
+        {
+            const auto& slide = panel == &ceilingSlideOut ? ceilingSlide : inflateSlide;
+            const int room = juce::roundToInt (slide.value() * static_cast<float> (openPanelWidth()));
+            const auto face = hero->knob().getBounds() + hero->getPosition();
+            const int height = staple::tokens::slideOut::height;
+            panel->setBounds (x + panelGap, face.getCentreY() - height / 2, std::max (0, room - 2 * panelGap), height);
+            x += room;
+            // The » just right of the knob's name, as eq1's sits over its Gain.
+            const int side = staple::tokens::slideOut::icon;
+            const int titleWidth = staple::textWidth (staple::font (staple::tokens::size::fs1, staple::Weight::medium), hero == &ceilingHero ? "Ceiling" : "Inflate");
+            chevron->setBounds (hero->getBounds().getCentreX() + titleWidth / 2 + 6, hero->getY() + (HeroControl::titleHeight - side) / 2, side, side);
+        }
+        x += groupGap;
     }
     slab.setDividers (dividers);
     repaint();

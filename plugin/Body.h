@@ -26,8 +26,11 @@
 #include "plugkit/ui/OutputMeter.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
+#include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
+#include "plugkit/ui/staple/controls/SlideOutPanel.h"
+#include "plugkit/ui/staple/controls/Tween.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -66,6 +69,15 @@ public:
     staple::HeroControl& gainControl() { return gainHero; }
     staple::HeroControl& ceilingControl() { return ceilingHero; }
     staple::HeroControl& inflateControl() { return inflateHero; }
+    // The slide-out panels (staple::SlideOutPanel, eq1's dynamics section), each opened by the » beside its knob's name.
+    staple::SlideOutPanel& ceilingPanel() { return ceilingSlideOut; }
+    staple::SlideOutPanel& inflatePanel() { return inflateSlideOut; }
+    staple::IconButton& ceilingOpener() { return ceilingChevron; }
+    staple::IconButton& inflateOpener() { return inflateChevron; }
+    bool isCeilingPanelOpen() const { return ceilingSlide.target() > 0.0f; }
+    bool isInflatePanelOpen() const { return inflateSlide.target() > 0.0f; }
+    void showCeilingPanel (bool open, bool animate);
+    void showInflatePanel (bool open, bool animate);
     // The small knob on the host parameter with this ID (Inflate Effect, Inflate Curve, Clip, Attack, Release, Transient
     // Link, Release Link, Lookahead).
     staple::LabelledKnob& labelledKnob (const juce::String& parameterId);
@@ -79,6 +91,9 @@ public:
     static constexpr int heroWidth = 144, autoLine = 26, selectorGap = 10, metersGap = 10;
     // Gain, Ceiling and Inflate up front; the closed slab is as wide as they are, with this much more room either side.
     static constexpr int heroCount = 3, heroSlabRoom = 80;
+    // The space either side of an open slide-out panel, and the room it takes as it opens, as comp1's.
+    static constexpr int panelGap = 10;
+    static int openPanelWidth() { return staple::tokens::slideOut::width + 2 * panelGap; }
     static constexpr float smallKnob = 44.0f;
 
 private:
@@ -89,6 +104,8 @@ private:
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // The advanced row's widths: each group's natural width, left to right.
     std::vector<int> groupWidths();
+    // Gain, Ceiling and Inflate side by side, with the room their open panels take.
+    int heroesWidth() const;
     int finishBoxWidth();
     void placeStacked (std::vector<juce::Component*> parts, juce::Rectangle<int> area);
 
@@ -104,6 +121,18 @@ private:
 
     staple::HeroControl gainHero, ceilingHero, inflateHero;
     juce::SliderParameterAttachment gainAttachment, ceilingAttachment, inflateAttachment;
+
+    // Ceiling's panel: Lookahead as the fader, Attack and Release as its knobs, True Peak under the column's top.
+    // Inflate's panel: Clip as the fader, over the Gain Reduction it shares, and Curve as its knob.
+    staple::SlideOutPanel ceilingSlideOut, inflateSlideOut;
+    staple::IconButton ceilingChevron { "Ceiling Panel", staple::Icon::dynamicsOpen }, inflateChevron { "Inflate Panel", staple::Icon::dynamicsOpen };
+    staple::PillButton panelTruePeak { "True Peak" };
+    std::unique_ptr<staple::ThresholdAttachment> lookaheadFaderAttachment, clipFaderAttachment;
+    std::unique_ptr<juce::SliderParameterAttachment> panelAttackAttachment, panelReleaseAttachment, panelCurveAttachment;
+    std::unique_ptr<juce::ButtonParameterAttachment> panelTruePeakAttachment;
+    staple::Tween ceilingSlide { staple::tokens::motion::dur3Ms, 0.0f }, inflateSlide { staple::tokens::motion::dur3Ms, 0.0f };
+    void setUpPanels();
+    void showPanel (staple::SlideOutPanel& panel, staple::IconButton& chevron, staple::Tween& slide, bool open, bool animate);
     std::vector<std::unique_ptr<staple::LabelledKnob>> knobs;
     staple::LabelledKnob *curveKnob = nullptr, *clipKnob = nullptr, *attackKnob = nullptr, *releaseKnob = nullptr,
                          *transientLinkKnob = nullptr, *releaseLinkKnob = nullptr, *lookaheadKnob = nullptr;

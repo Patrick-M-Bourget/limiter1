@@ -363,6 +363,46 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, Gain, Ceili
     CHECK (body.ditherSelector().getExplicitFocusOrder() < body.dcFilterSelector().getExplicitFocusOrder());
 }
 
+TEST_CASE ("The » beside Ceiling and Inflate slide out eq1's panel beside each knob, the slab widening to hold it")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    CHECK_FALSE (body.ceilingPanel().isVisible());
+    CHECK_FALSE (body.inflatePanel().isVisible());
+    CHECK (body.ceilingOpener().isShowing());
+    CHECK (body.inflateOpener().isShowing());
+    const int closedWidth = body.controlSlab().getWidth();
+    const int inflateX = body.inflateControl().getX();
+
+    body.showCeilingPanel (true, false);
+    CHECK (body.isCeilingPanelOpen());
+    CHECK (body.ceilingPanel().isShowing());
+    CHECK (body.controlSlab().getWidth() == closedWidth + limiter1::Body::openPanelWidth());
+    // Between Ceiling and Inflate, centred on Ceiling's knob, Inflate moved aside.
+    CHECK (body.ceilingPanel().getX() >= body.ceilingControl().getRight());
+    CHECK (body.ceilingPanel().getRight() <= body.inflateControl().getX());
+    CHECK (body.inflateControl().getX() > inflateX);
+    CHECK (body.ceilingPanel().getWidth() == staple::tokens::slideOut::width);
+    // Its controls are the limiter's: Lookahead as the fader, Attack and Release as the knobs.
+    CHECK (body.ceilingPanel().threshold().getName() == "Lookahead");
+    host.set (ids::attackId, 4.0f);
+    host.settleUntil ([&] { return std::abs (body.ceilingPanel().firstKnob().getValue() - 4.0) < 1.0e-3; });
+    CHECK_THAT (body.ceilingPanel().firstKnob().getValue(), WithinAbs (4.0, 1.0e-3));
+
+    body.showInflatePanel (true, false);
+    CHECK (body.inflatePanel().isShowing());
+    CHECK (body.inflatePanel().getX() >= body.inflateControl().getRight());
+    CHECK (body.controlSlab().getWidth() == closedWidth + 2 * limiter1::Body::openPanelWidth());
+    CHECK (body.inflatePanel().threshold().getName() == "Clip");
+    CHECK (body.inflatePanel().threshold().getTextFromValue (0.0) == "Off");
+
+    body.showCeilingPanel (false, false);
+    body.showInflatePanel (false, false);
+    CHECK_FALSE (body.ceilingPanel().isVisible());
+    CHECK (body.controlSlab().getWidth() == closedWidth);
+}
+
 TEST_CASE ("Snapshots: up front, with the advanced row open, and in Delta, limiting a beat")
 {
     Editor host;
@@ -371,6 +411,12 @@ TEST_CASE ("Snapshots: up front, with the advanced row open, and in Delta, limit
     playBeat (host, 5.54);
     writeShot (host, "limiter1");
     CHECK (bodyOf (host).display().stateText() != "Clear");
+    bodyOf (host).showCeilingPanel (true, false);
+    bodyOf (host).showInflatePanel (true, false);
+    playBeat (host, 1.04);
+    writeShot (host, "limiter1-panels");
+    bodyOf (host).showCeilingPanel (false, false);
+    bodyOf (host).showInflatePanel (false, false);
     openAdvanced (host);
     host.settleAnimations();
     playBeat (host, 1.04);
