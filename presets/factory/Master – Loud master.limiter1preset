@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<limiter1 version="2">
+  <PARAM id="gain" value="9.0"/>
+  <PARAM id="ceiling" value="-0.3"/>
+  <PARAM id="style" value="3.0"/>
+  <PARAM id="target" value="4.0"/>
+  <PARAM id="attack" value="0.5"/>
+  <PARAM id="release" value="50.0"/>
+  <PARAM id="inflate_effect" value="30.0"/>
+  <PARAM id="clip" value="1.5"/>
+</limiter1>

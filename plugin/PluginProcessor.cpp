@@ -5,7 +5,13 @@
 
 #include "plugkit/NoSubnormals.h"
 
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <map>
 #include <utility>
+#include <vector>
 
 namespace limiter1
 {
@@ -29,22 +35,57 @@ void migrate (juce::ValueTree& state)
     }
 }
 
-// The Factory Presets the plugin bundles (presets/factory), each named by its file's name without the extension.
+// The Factory Presets the plugin bundles (presets/factory). Default is one file named Default; each other is named
+// "Group – Name" and lists as Name in its group (Factory/Group in the Preset browser), the groups and their Presets in
+// the spec's order by use, each with its one-line Try note, shown under the browser's list while it is highlighted.
+struct FactoryPresetInfo
+{
+    const char* group;
+    const char* name;
+    const char* hint;
+};
+const std::vector<FactoryPresetInfo>& factoryPresetInfo()
+{
+    static const std::vector<FactoryPresetInfo> info {
+        { "Master", "Streaming", "Try: Releases for streaming; play the loudest part, then Match." },
+        { "Master", "Apple Music", "Try: Masters for Apple Music's quieter target." },
+        { "Master", "Loud master", "Try: Electronic and hip-hop masters that need density." },
+        { "Master", "Club", "Try: Club tracks, keeping the kick's punch." },
+        { "Master", "CD", "Try: 16-bit CD masters, with dither." },
+        { "Mix bus", "Glue", "Try: The mix bus, holding it together without squashing." },
+        { "Mix bus", "Peak catch", "Try: The last insert on a mix, catching stray peaks." },
+        { "Drums", "Drum bus punch", "Try: A drum bus, louder with the hits kept." },
+        { "Vocal", "Vocal peak catch", "Try: A lead vocal, after the compressor." },
+        { "Speech", "Podcast", "Try: Podcast voices; play the loudest part, then Match." },
+        { "Speech", "Broadcast", "Try: TV and radio delivery to EBU R128." },
+    };
+    return info;
+}
+
 std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> factoryPresets (const juce::String& fileExtension)
 {
-    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> presets;
+    const auto dash = juce::String::fromUTF8 (" \xe2\x80\x93 ");
+    std::map<juce::String, plugkit::ui::PresetLibrary::FactoryPresetData> files; // by file name, without the extension
     for (int i = 0; i < FactoryPresets::namedResourceListSize; ++i)
     {
         int size = 0;
         const auto* data = FactoryPresets::getNamedResource (FactoryPresets::namedResourceList[i], size);
-        presets.push_back ({ juce::String::fromUTF8 (FactoryPresets::originalFilenames[i]).upToLastOccurrenceOf (fileExtension, false, false),
-                             data,
-                             size });
+        const auto fileName = juce::String::fromUTF8 (FactoryPresets::originalFilenames[i]).upToLastOccurrenceOf (fileExtension, false, false);
+        files[fileName] = { fileName, data, size };
     }
+    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> presets;
+    for (const auto& [group, name, hint] : factoryPresetInfo())
+        if (const auto found = files.extract (juce::String (group) + dash + name))
+            presets.push_back ({ name, found.mapped().data, found.mapped().size, group, hint });
+    // Default, and any file the table doesn't name, in Factory itself.
+    for (const auto& [fileName, data] : files)
+        presets.push_back (data);
     return presets;
 }
 
-plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder)
+// listeningOff turns Unity and Delta off: a Preset always loads as it sounds, and a restored session too. Both run the
+// migration, so it turns them off after it.
+plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, std::function<void()> listeningOff)
 {
     plugkit::ui::Session::Config config;
     config.productName = "limiter1";
@@ -53,7 +94,10 @@ plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::F
     config.presetFileExtension = ".limiter1preset";
     config.factoryPresets = factoryPresets (config.presetFileExtension);
     config.stateVersion = PluginProcessor::stateVersion;
-    config.migrate = migrate;
+    config.migrate = [listeningOff = std::move (listeningOff)] (juce::ValueTree& state) {
+        migrate (state);
+        listeningOff();
+    };
     config.window = PluginProcessor::window;
     config.userSettingsFile = std::move (userSettingsFile);
     config.presetFolder = std::move (presetFolder);
@@ -69,13 +113,21 @@ PluginProcessor::PluginProcessor (juce::File userSettingsFile, juce::File preset
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, "limiter1", parameters::createLayout()),
-      sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder)))
+      sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), [this] {
+                        setUnity (false);
+                        setDelta (false);
+                    }))
 {
 }
 
 void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock)
 {
-    engine.prepare (sampleRate, maximumExpectedSamplesPerBlock, getMainBusNumOutputChannels());
+    const int channels = getMainBusNumOutputChannels();
+    engine.prepare (sampleRate, maximumExpectedSamplesPerBlock, channels);
+    for (auto& tap : outputLevels)
+        tap.prepare (sampleRate);
+    loudness.prepare (sampleRate, channels);
+    loudestShortTerm.store (plugkit::loudness::silence);
     publishedSincePrepare = false;
     latency.reportNow (Engine::latencySamplesFor (reader.read(), sampleRate));
 }
@@ -114,7 +166,64 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     }
 
     auto main = getBusBuffer (buffer, false, 0);
-    engine.process (main.getArrayOfWritePointers(), main.getNumChannels(), main.getNumSamples());
+    const int channels = main.getNumChannels();
+    const int samples = main.getNumSamples();
+    engine.process (main.getArrayOfWritePointers(), channels, samples);
+
+    for (int ch = 0; ch < std::min (channels, static_cast<int> (outputLevels.size())); ++ch)
+    {
+        auto& tap = outputLevels[static_cast<std::size_t> (ch)];
+        tap.setTruePeak (settings.truePeak);
+        tap.process (main.getReadPointer (ch), samples);
+    }
+    loudness.process (main.getArrayOfReadPointers(), channels, samples);
+    // The loudest Short-term reading, for Match, kept here so no reading the editor misses is lost.
+    const double shortTerm = loudness.audioMeter().reading().shortTerm;
+    if (loudestRestartAsked.exchange (false))
+        loudestShortTerm.store (plugkit::loudness::silence);
+    if (shortTerm > loudestShortTerm.load())
+        loudestShortTerm.store (shortTerm);
+}
+
+plugkit::OutputLevel PluginProcessor::readOutputLevel (int channel)
+{
+    if (channel < 0 || channel >= static_cast<int> (outputLevels.size()))
+        return {};
+    return clipLights.note (channel, outputLevels[static_cast<std::size_t> (channel)].read());
+}
+
+plugkit::loudness::Reading PluginProcessor::readLoudness()
+{
+    if (const auto* latest = loudness.takeLatest())
+        shownLoudness = *latest;
+    return shownLoudness;
+}
+
+void PluginProcessor::restartLoudness()
+{
+    loudness.askReset();
+    loudestRestartAsked.store (true);
+}
+
+double PluginProcessor::loudnessTargetLufs() const
+{
+    const auto target = heldSettings().target;
+    return target == Target::off ? -std::numeric_limits<double>::infinity() : infoOf (target).lufs;
+}
+
+void PluginProcessor::match()
+{
+    const double target = loudnessTargetLufs();
+    const double loudest = loudestShortTermLufs();
+    if (! std::isfinite (target) || ! std::isfinite (loudest))
+        return;
+    auto* gain = parameters.getParameter (parameters::gainId);
+    const auto& range = parameterRanges::gain;
+    const double newGain = std::clamp (heldSettings().gainDb + target - loudest, range.low, range.high);
+    gain->beginChangeGesture();
+    gain->setValueNotifyingHost (gain->convertTo0to1 (static_cast<float> (newGain)));
+    gain->endChangeGesture();
+    restartLoudness();
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()

@@ -47,18 +47,18 @@ TEST_CASE ("A state of another plugin's type changes nothing")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
-    set (processor, limiter1::parameters::outputGainId, 3.0f);
+    set (processor, limiter1::parameters::outputGainId, -3.0f);
     juce::MemoryBlock other;
     juce::AudioProcessor::copyXmlToBinary (juce::XmlElement ("not_limiter1"), other);
     processor.setStateInformation (other.getData(), static_cast<int> (other.getSize()));
-    CHECK (value (processor, limiter1::parameters::outputGainId) == 3.0f);
+    CHECK (value (processor, limiter1::parameters::outputGainId) == -3.0f);
 }
 
 TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain at 0 dB")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
-    set (processor, limiter1::parameters::outputGainId, 6.0f);
+    set (processor, limiter1::parameters::outputGainId, -6.0f);
     auto& session = processor.session();
     const auto factory = session.presetLibrary().factoryPresets();
     // One bundled for each file in presets/factory.

@@ -2,10 +2,19 @@
 
 #include "Parameters.h"
 #include "limiter1/Engine.h"
+#include "plugkit/Loudness.h"
+#include "plugkit/OutputLevelTap.h"
+#include "plugkit/ui/ClipLights.h"
 #include "plugkit/ui/LatencyReporter.h"
+#include "plugkit/ui/LevelHistory.h"
+#include "plugkit/ui/LoudnessSource.h"
+#include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/Session.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
+
+#include <array>
+#include <atomic>
 
 namespace limiter1
 {
@@ -14,7 +23,14 @@ namespace limiter1
 // saves, restores and edits them through its Session: Presets, A/B Compare and undo and redo. It tells the host the
 // Engine's tail and latency for the settings it plays, and tells it again when a setting changes the latency. Not final: a test's
 // processor derives from it only to keep its per-user settings and User Presets in a folder of its own.
-class PluginProcessor : public juce::AudioProcessor
+//
+// The editor reads its meters through it: the Output Meter the Output Level (the true peak while True Peak is on) and
+// Clip Lights, the Peak History Graph and Gain Reduction meter the Engine's level history, and the Loudness Meter the
+// output's loudness against the Target. It also holds Unity and Delta, which no Preset or session keeps.
+class PluginProcessor : public juce::AudioProcessor,
+                        public plugkit::ui::OutputLevelSource,
+                        public plugkit::ui::LevelHistorySource<LevelRecord>,
+                        public plugkit::ui::LoudnessSource
 {
 public:
     // As it ships: the per-user settings in UserSettings::defaultFile ("limiter1"), and User Presets in
@@ -70,6 +86,38 @@ public:
     // every plugkit::ui::LatencyReporter::intervalMs, and a test calls it as the timer would.
     void reportLatency() { latency.report(); }
 
+    // Unity and Delta, the graph's pills: held by no host parameter, so never saved, and off again when a Preset loads
+    // or a session is restored. Any thread.
+    void setUnity (bool on) { reader.setUnity (on); }
+    bool unityOn() const { return reader.unityOn(); }
+    void setDelta (bool on) { reader.setDelta (on); }
+    bool deltaOn() const { return reader.deltaOn(); }
+
+    // Match: sets Gain so the loudest Short-term loudness played since the loudness last restarted meets the Target,
+    // as far as Gain reaches, and restarts the loudness, so the next reading is the new Gain's. An estimate: limiting
+    // harder takes back some of what more Gain adds, so a second press after a while lands closer. Does nothing with
+    // Target Off or before a Short-term reading. Message thread; one undo step.
+    void match();
+    // The loudest Short-term loudness since the loudness last restarted, in LUFS (minus infinity before one). Any
+    // thread.
+    double loudestShortTermLufs() const { return loudestShortTerm.load(); }
+
+    // The Output Meter's source, on the message thread: the main bus's channels.
+    int outputLevelChannels() const override { return std::clamp (getMainBusNumOutputChannels(), 1, plugkit::ui::ClipLights::numChannels); }
+    plugkit::OutputLevel readOutputLevel (int channel) override;
+    bool isClipLit (int channel) const override { return clipLights.isLit (channel); }
+    void clearClipLights() override { clipLights.clear(); }
+
+    // The level history's source, on the message thread.
+    int readLevels (LevelRecord* destination, int maxRecords) override { return engine.readLevels (destination, maxRecords); }
+    void skipLevels() override { engine.skipLevels(); }
+    int levelHistoryCapacity() const override { return engine.levelHistoryCapacity(); }
+
+    // The Loudness Meter's source, on the message thread.
+    plugkit::loudness::Reading readLoudness() override;
+    void restartLoudness() override;
+    double loudnessTargetLufs() const override;
+
 private:
     void play (juce::AudioBuffer<float>& buffer, bool hostBypassed);
 
@@ -82,6 +130,13 @@ private:
     bool publishedSincePrepare = false;
     // The Engine's latency, posted from the audio thread and given to the host on the message thread.
     plugkit::ui::LatencyReporter latency { *this };
+    // The meters' feeds, from the audio thread to the editor's.
+    std::array<plugkit::OutputLevelTap, plugkit::ui::ClipLights::numChannels> outputLevels;
+    plugkit::ui::ClipLights clipLights;
+    plugkit::loudness::Tap loudness;
+    plugkit::loudness::Reading shownLoudness;
+    std::atomic<double> loudestShortTerm { plugkit::loudness::silence };
+    std::atomic<bool> loudestRestartAsked { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };
