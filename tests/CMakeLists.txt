@@ -40,6 +40,7 @@ endif()
 if(LIMITER1_BUILD_PLUGIN)
     # Host-level checks drive the Plugin Shell the way a host does. One source per line, as above.
     add_executable(limiter1_plugin_tests
+        plugin/BodyTest.cpp
         plugin/EditorTest.cpp
         plugin/FactoryPresetsTest.cpp
         plugin/ParametersTest.cpp

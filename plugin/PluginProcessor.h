@@ -98,6 +98,16 @@ public:
     // harder takes back some of what more Gain adds, so a second press after a while lands closer. Does nothing with
     // Target Off or before a Short-term reading. Message thread; one undo step.
     void match();
+    // Picks a Style in the editor: writes the Style with its own Attack and Release (plugkit::dynamics::settingsOf) as
+    // one undo step, so the Style's sound is what plays. A host or a Preset writing the Style parameter moves neither,
+    // and Attack or Release moved after a pick keeps its value until the next pick. Message thread.
+    void chooseStyle (Style style);
+
+    // Whether the editor's advanced row is open: the editor's view, saved with the session, in no Preset, A/B side or
+    // undo step. Any thread.
+    bool advancedOpen() const { return advanced.load(); }
+    void setAdvancedOpen (bool open) { advanced.store (open); }
+
     // The loudest Short-term loudness since the loudness last restarted, in LUFS (minus infinity before one). Any
     // thread.
     double loudestShortTermLufs() const { return loudestShortTerm.load(); }
@@ -137,6 +147,7 @@ private:
     plugkit::loudness::Reading shownLoudness;
     std::atomic<double> loudestShortTerm { plugkit::loudness::silence };
     std::atomic<bool> loudestRestartAsked { false };
+    std::atomic<bool> advanced { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

@@ -19,7 +19,8 @@ namespace limiter1
 namespace
 {
 
-const juce::Identifier versionProperty { "version" };
+const juce::Identifier versionProperty { "version" }, advancedProperty { "advanced" };
+const juce::String advancedOpenText { "open" }, advancedClosedText { "closed" };
 
 // Brings a saved state, or a Preset, from an older version up to stateVersion, one version at a time.
 void migrate (juce::ValueTree& state)
@@ -220,10 +221,20 @@ void PluginProcessor::match()
     auto* gain = parameters.getParameter (parameters::gainId);
     const auto& range = parameterRanges::gain;
     const double newGain = std::clamp (heldSettings().gainDb + target - loudest, range.low, range.high);
-    gain->beginChangeGesture();
-    gain->setValueNotifyingHost (gain->convertTo0to1 (static_cast<float> (newGain)));
-    gain->endChangeGesture();
+    sessionState.editHistory().setAsOneEdit ({ { gain, gain->convertTo0to1 (static_cast<float> (newGain)) } });
     restartLoudness();
+}
+
+void PluginProcessor::chooseStyle (Style style)
+{
+    const auto& own = plugkit::dynamics::settingsOf (style);
+    const auto value = [this] (const char* id, double plain) {
+        auto* parameter = parameters.getParameter (id);
+        return plugkit::ui::NewValue { parameter, parameter->convertTo0to1 (static_cast<float> (plain)) };
+    };
+    sessionState.editHistory().setAsOneEdit ({ value (parameters::styleId, static_cast<double> (style)),
+                                               value (parameters::attackId, own.attackMs),
+                                               value (parameters::releaseId, own.releaseMs) });
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()
@@ -233,7 +244,9 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor()
 
 void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (const auto xml = sessionState.saved().createXml())
+    auto state = sessionState.saved();
+    state.setProperty (advancedProperty, advancedOpen() ? advancedOpenText : advancedClosedText, nullptr);
+    if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
@@ -242,7 +255,11 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
         return;
-    sessionState.restore (juce::ValueTree::fromXml (*xml));
+    // A session saved without the editor's view, or by a host that dropped it, opens with the advanced row closed.
+    sessionState.restore (juce::ValueTree::fromXml (*xml), [this] (juce::ValueTree& state) {
+        setAdvancedOpen (state.getProperty (advancedProperty).toString() == advancedOpenText);
+        state.removeProperty (advancedProperty, nullptr);
+    });
 }
 
 } // namespace limiter1
