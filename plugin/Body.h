@@ -1,19 +1,19 @@
 #pragma once
 
-// limiter1's editor body, laid out as gate1's, delay1's and reverb1's are (plugkit's design system, "The window, in
-// every plugin"): the display (Display.h) fills the top, with the Gain Reduction, Output and Loudness meters at its
-// right, and the controls sit on one slab along the bottom.
+// limiter1's editor body, laid out as eq1's and gate1's are (plugkit's design system, "The window, in every plugin"): the
+// display (Display.h) fills the body, with the Gain Reduction, Output and Loudness meters at its right, and the controls
+// sit on a bell slab floating over the display's foot, centred and as wide as its three large knobs.
 //
-// Up front, Gain and Ceiling alone, as large knobs centred on the slab, each with its reading and a short plain hint
-// (the spec's "What you see first"). Style and Target are the footer's selectors.
+// Up front, Gain, Ceiling and Inflate alone, as large knobs side by side, each with its reading and a short plain hint
+// (Pat's Option 3, Dec 13). Style and Target are the footer's selectors.
 //
-// The footer's Advanced (plugkit-ui's FooterAdvanced) opens the advanced row above them, in four groups spread evenly
-// across the slab (staple::spreadEvenly), each keeping its columns: Character (Inflate, Curve, Clip); Limiting (Attack,
-// Release with its Auto switch under its reading, Transient Link, Release Link); Quality (Lookahead, then True Peak,
-// Oversampling and the latency, in ms and samples, with how to have none); and Finish (Dither, Noise Shaping and the DC
-// Filter as three matching selectors, Noise Shaping greyed while Dither is off). The small knobs show their name and
-// reading, with no hint. Whether the row is open the processor holds and saves with the session, in no Preset, A/B side
-// or undo step (PluginProcessor::advancedOpen).
+// The footer's Advanced (plugkit-ui's FooterAdvanced) widens the slab across the body and opens the advanced row above
+// the knobs, in four groups spread evenly (staple::spreadEvenly), each keeping its columns: Character (Curve, Clip);
+// Limiting (Attack, Release with its Auto switch under its reading, Transient Link, Release Link); Quality (Lookahead,
+// then True Peak, Oversampling and the latency, in ms and samples, with how to have none); and Finish (Dither, Noise
+// Shaping and the DC Filter as three matching selectors, Noise Shaping greyed while Dither is off). The small knobs show
+// their name and reading, with no hint. Whether the row is open the processor holds and saves with the session, in no
+// Preset, A/B side or undo step (PluginProcessor::advancedOpen).
 
 #include "Display.h"
 #include "PluginProcessor.h"
@@ -65,6 +65,7 @@ public:
     staple::ControlSlab& controlSlab() { return slab; }
     staple::HeroControl& gainControl() { return gainHero; }
     staple::HeroControl& ceilingControl() { return ceilingHero; }
+    staple::HeroControl& inflateControl() { return inflateHero; }
     // The small knob on the host parameter with this ID (Inflate Effect, Inflate Curve, Clip, Attack, Release, Transient
     // Link, Release Link, Lookahead).
     staple::LabelledKnob& labelledKnob (const juce::String& parameterId);
@@ -76,6 +77,8 @@ public:
     plugkit::ui::FooterSelector& dcFilterSelector() { return dcFilter; }
 
     static constexpr int heroWidth = 144, autoLine = 26, selectorGap = 10, metersGap = 10;
+    // Gain, Ceiling and Inflate up front; the closed slab is as wide as they are, with this much more room either side.
+    static constexpr int heroCount = 3, heroSlabRoom = 80;
     static constexpr float smallKnob = 44.0f;
 
 private:
@@ -97,12 +100,12 @@ private:
     plugkit::ui::MeterLabel outputLabel { "Out" };
     plugkit::ui::LoudnessMeter loudness;
     plugkit::ui::MeterLabel loudnessLabel { "LUFS" };
-    staple::ControlSlab slab { staple::ControlSlab::Shape::flat };
+    staple::ControlSlab slab { staple::ControlSlab::Shape::bell };
 
-    staple::HeroControl gainHero, ceilingHero;
-    juce::SliderParameterAttachment gainAttachment, ceilingAttachment;
+    staple::HeroControl gainHero, ceilingHero, inflateHero;
+    juce::SliderParameterAttachment gainAttachment, ceilingAttachment, inflateAttachment;
     std::vector<std::unique_ptr<staple::LabelledKnob>> knobs;
-    staple::LabelledKnob *inflateKnob = nullptr, *curveKnob = nullptr, *clipKnob = nullptr, *attackKnob = nullptr, *releaseKnob = nullptr,
+    staple::LabelledKnob *curveKnob = nullptr, *clipKnob = nullptr, *attackKnob = nullptr, *releaseKnob = nullptr,
                          *transientLinkKnob = nullptr, *releaseLinkKnob = nullptr, *lookaheadKnob = nullptr;
     staple::PillButton autoRelease { "Auto" }, truePeak { "True Peak" };
     std::unique_ptr<juce::ButtonParameterAttachment> autoReleaseAttachment, truePeakAttachment;

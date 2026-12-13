@@ -98,7 +98,7 @@ void writeShot (Editor& host, const juce::String& name) { harness::writeSnapshot
 
 } // namespace
 
-TEST_CASE ("Up front: Gain and Ceiling alone, each with its reading and hint, the advanced row closed")
+TEST_CASE ("Up front: Gain, Ceiling and Inflate alone on a slab floating over the graph, each with its reading and hint")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -106,11 +106,14 @@ TEST_CASE ("Up front: Gain and Ceiling alone, each with its reading and hint, th
     CHECK_FALSE (body.isExpanded());
     CHECK (body.gainControl().isShowing());
     CHECK (body.ceilingControl().isShowing());
+    CHECK (body.inflateControl().isShowing());
     CHECK (body.gainControl().hintText() == "How much louder");
+    CHECK (body.inflateControl().hintText() == "How full it sounds");
+    CHECK (body.inflateControl().knob().getTitle() == "Inflate Effect");
     CHECK (body.ceilingControl().hintText() == "Highest peak out");
     CHECK (body.gainControl().knob().getTitle() == "Gain");
     CHECK (body.ceilingControl().knob().getTitle() == "Ceiling");
-    for (const auto* id : { ids::inflateEffectId, ids::inflateCurveId, ids::clipId, ids::attackId, ids::releaseId, ids::transientLinkId,
+    for (const auto* id : { ids::inflateCurveId, ids::clipId, ids::attackId, ids::releaseId, ids::transientLinkId,
                             ids::releaseLinkId, ids::lookaheadId })
     {
         CAPTURE (id);
@@ -119,10 +122,18 @@ TEST_CASE ("Up front: Gain and Ceiling alone, each with its reading and hint, th
     CHECK_FALSE (body.truePeakButton().isShowing());
     CHECK_FALSE (body.oversamplingSelector().isShowing());
 
-    // Centred on the slab, side by side.
-    const int middle = (body.gainControl().getX() + body.ceilingControl().getRight()) / 2;
+    // Side by side, centred on the slab; the slab narrower than the body, centred under the graph and flush with the
+    // body's foot, the graph running under it, as gate1's does.
+    const int middle = (body.gainControl().getX() + body.inflateControl().getRight()) / 2;
     CHECK (std::abs (middle - body.controlSlab().getBounds().getCentreX()) <= 1);
     CHECK (body.gainControl().getY() == body.ceilingControl().getY());
+    CHECK (body.ceilingControl().getY() == body.inflateControl().getY());
+    const auto slab = body.controlSlab().getBounds();
+    const auto graph = body.display().getBounds();
+    CHECK (slab.getWidth() < graph.getWidth() * 2 / 3);
+    CHECK (std::abs (slab.getCentreX() - graph.getCentreX()) <= 1);
+    CHECK (slab.getBottom() == body.getHeight());
+    CHECK (graph.getBottom() == body.getHeight());
 
     CHECK (body.gainControl().valueText() == "0.0 dB");
     CHECK (body.ceilingControl().valueText() == minus + "1.0 dBTP");
@@ -198,14 +209,17 @@ TEST_CASE ("The footer's Advanced opens the advanced row in four groups, kept wi
     CHECK (footerOf (host).advancedToggle().isOpen());
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
     CHECK (body.controlSlab().getHeight() > closedHeight);
+    // The slab spans the body, and the graph ends where its bell starts.
+    CHECK (body.controlSlab().getWidth() == body.getWidth());
+    CHECK (body.display().getBottom() == body.controlSlab().getY() + body.controlSlab().bellHeight());
     // The Advanced toggle stays where it was.
-    for (const auto* id : { ids::inflateEffectId, ids::inflateCurveId, ids::clipId, ids::attackId, ids::releaseId, ids::transientLinkId,
+    for (const auto* id : { ids::inflateCurveId, ids::clipId, ids::attackId, ids::releaseId, ids::transientLinkId,
                             ids::releaseLinkId, ids::lookaheadId })
     {
         CAPTURE (id);
         auto& knob = body.labelledKnob (id);
         CHECK (knob.isShowing());
-        // Above Gain and Ceiling.
+        // Above Gain, Ceiling and Inflate.
         CHECK (knob.getBottom() <= body.gainControl().getY());
         CHECK (knob.hintText().isEmpty());
     }
@@ -332,7 +346,7 @@ TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
 }
 
-TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, Gain and Ceiling, then the advanced row")
+TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, Gain, Ceiling and Inflate, then the advanced row")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -342,7 +356,8 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, Gain and Ce
     CHECK (display.deltaButton().getExplicitFocusOrder() < display.matchButton().getExplicitFocusOrder());
     CHECK (display.matchButton().getExplicitFocusOrder() < display.ceilingLine().getExplicitFocusOrder());
     CHECK (body.gainControl().knob().getExplicitFocusOrder() < body.ceilingControl().knob().getExplicitFocusOrder());
-    CHECK (body.ceilingControl().knob().getExplicitFocusOrder() < body.labelledKnob (ids::inflateEffectId).knob().getExplicitFocusOrder());
+    CHECK (body.ceilingControl().knob().getExplicitFocusOrder() < body.inflateControl().knob().getExplicitFocusOrder());
+    CHECK (body.inflateControl().knob().getExplicitFocusOrder() < body.labelledKnob (ids::inflateCurveId).knob().getExplicitFocusOrder());
     CHECK (body.labelledKnob (ids::releaseId).knob().getExplicitFocusOrder() < body.autoReleaseButton().getExplicitFocusOrder());
     CHECK (body.autoReleaseButton().getExplicitFocusOrder() < body.labelledKnob (ids::transientLinkId).knob().getExplicitFocusOrder());
     CHECK (body.ditherSelector().getExplicitFocusOrder() < body.dcFilterSelector().getExplicitFocusOrder());

@@ -67,8 +67,10 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
       loudness (p),
       gainHero ("Gain", "How much louder", staple::tokens::knob::gain),
       ceilingHero ("Ceiling", "Highest peak out", staple::tokens::knob::gain),
+      inflateHero ("Inflate", "How full it sounds", staple::tokens::knob::gain),
       gainAttachment (parameter (ids::gainId), gainHero.knob()),
       ceilingAttachment (parameter (ids::ceilingId), ceilingHero.knob()),
+      inflateAttachment (parameter (ids::inflateEffectId), inflateHero.knob()),
       oversampling (parameter (ids::oversamplingId), p.session().editHistory(), "Oversampling"),
       dither (parameter (ids::ditherId), p.session().editHistory(), "Dither"),
       noiseShaping (parameter (ids::noiseShapingId), p.session().editHistory(), "Shaping"),
@@ -79,7 +81,8 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                                 static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&output),
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&loudness),
                                 static_cast<juce::Component*> (&loudnessLabel), static_cast<juce::Component*> (&slab),
-                                static_cast<juce::Component*> (&gainHero), static_cast<juce::Component*> (&ceilingHero) })
+                                static_cast<juce::Component*> (&gainHero), static_cast<juce::Component*> (&ceilingHero),
+                                static_cast<juce::Component*> (&inflateHero) })
         addAndMakeVisible (*c);
 
     // All three meters read as the number above a bar, with no scale beside it, as the spec asks: the Loudness meter
@@ -88,7 +91,8 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     output.showNumberAbove (true);
 
     // The heroes' knobs carry their parameters' names, as the small knobs do, so a screen reader and a test find them.
-    for (auto [hero, id] : { std::pair { &gainHero, ids::gainId }, std::pair { &ceilingHero, ids::ceilingId } })
+    for (auto [hero, id] : { std::pair { &gainHero, ids::gainId }, std::pair { &ceilingHero, ids::ceilingId },
+                             std::pair { &inflateHero, ids::inflateEffectId } })
     {
         const auto name = parameter (id).getName (64);
         hero->knob().setName (name);
@@ -96,7 +100,6 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
         hero->knob().setTooltip (hero->hintText());
     }
 
-    inflateKnob = &addKnob (ids::inflateEffectId, "Inflate");
     curveKnob = &addKnob (ids::inflateCurveId, "Curve");
     clipKnob = &addKnob (ids::clipId, "Clip");
     attackKnob = &addKnob (ids::attackId, "Attack");
@@ -119,11 +122,11 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     for (auto* selector : { &oversampling, &dither, &noiseShaping, &dcFilter })
         addChildComponent (*selector);
 
-    // Tab goes as the eye does: the display's top bar and Ceiling Line, Gain and Ceiling, then the advanced row left to
+    // Tab goes as the eye does: the display's top bar and Ceiling Line, Gain, Ceiling and Inflate, then the advanced row left to
     // right. The footer's Advanced, which opens it, is the footer's.
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainHero.knob()),
-                                static_cast<juce::Component*> (&ceilingHero.knob()), static_cast<juce::Component*> (&inflateKnob->knob()),
+                                static_cast<juce::Component*> (&ceilingHero.knob()), static_cast<juce::Component*> (&inflateHero.knob()),
                                 static_cast<juce::Component*> (&curveKnob->knob()), static_cast<juce::Component*> (&clipKnob->knob()),
                                 static_cast<juce::Component*> (&attackKnob->knob()), static_cast<juce::Component*> (&releaseKnob->knob()),
                                 static_cast<juce::Component*> (&autoRelease), static_cast<juce::Component*> (&transientLinkKnob->knob()),
@@ -197,6 +200,7 @@ void Body::tick (double)
     const auto settings = processor.heldSettings();
     gainHero.setValueText (gainText (settings.gainDb));
     ceilingHero.setValueText (ceilingText (settings.ceilingDb, settings.truePeak));
+    inflateHero.setValueText (valueText::percent (parameter (ids::inflateEffectId).convertFrom0to1 (parameter (ids::inflateEffectId).getValue())));
     picture.setGainReduction (gainReduction.shownDb());
 
     // What does nothing now is greyed: Noise Shaping while Dither is off.
@@ -251,7 +255,7 @@ std::vector<int> Body::groupWidths()
     for (auto* selector : { &dither, &noiseShaping, &dcFilter })
         finishLabels = std::max (finishLabels, selector->getIdealWidth() - selector->chip().widestIdealWidth());
     const int quality = controlColumn + std::max (sideColumn, oversampling.getIdealWidth());
-    return { 3 * controlColumn, 4 * controlColumn, quality, finishLabels + finishBoxWidth() };
+    return { 2 * controlColumn, 4 * controlColumn, quality, finishLabels + finishBoxWidth() };
 }
 
 void Body::placeStacked (std::vector<juce::Component*> parts, juce::Rectangle<int> area)
@@ -272,19 +276,35 @@ void Body::placeStacked (std::vector<juce::Component*> parts, juce::Rectangle<in
 void Body::resized()
 {
     using layout::captionHeight, layout::advancedGap, layout::groupGap;
-    auto area = getLocalBounds();
+    const auto area = getLocalBounds();
     const bool expanded = isExpanded();
     const int heroRow = gainHero.idealHeight();
-    const int smallRow = inflateKnob->idealHeight();
+    const int smallRow = curveKnob->idealHeight();
     const int advancedRow = expanded ? captionHeight + smallRow + autoLine + advancedGap : 0;
-    const int slabHeight = ControlSlab::paddingTop + advancedRow + heroRow + ControlSlab::paddingBottom;
-    const auto slabBounds = area.removeFromBottom (slabHeight);
+
+    // The display fills the body, the meters at its right, and the slab floats over the display's foot, centred and as
+    // wide as its three heroes, as gate1's does. With Advanced open the slab spans the body, and the display and meters
+    // end where its bell starts.
+    const int bell = slab.bellHeight();
+    const int slabHeight = bell + ControlSlab::paddingTop + advancedRow + heroRow + ControlSlab::paddingBottom;
+    const int metersWidth = 3 * layout::meterWidth + 2 * metersGap;
+    juce::Rectangle<int> slabBounds;
+    if (expanded)
+        slabBounds = area.withTop (area.getBottom() - slabHeight);
+    else
+    {
+        const int width = heroCount * heroWidth + (heroCount - 1) * groupGap + 2 * ControlSlab::paddingSide + heroSlabRoom;
+        const int pictureWidth = area.getWidth() - metersWidth - layout::gap;
+        slabBounds = juce::Rectangle<int> (width, slabHeight).withCentre ({ area.getX() + pictureWidth / 2, 0 }).withY (area.getBottom() - slabHeight);
+    }
     slab.setBounds (slabBounds);
-    area.removeFromBottom (layout::gap);
 
     // The display, and the Gain Reduction, Output and Loudness meters at its right, each with its label under it.
-    auto meters = area.removeFromRight (3 * layout::meterWidth + 2 * metersGap);
-    area.removeFromRight (layout::gap);
+    auto top = expanded ? area.withBottom (slabBounds.getY() + bell) : area;
+    auto meters = top.removeFromRight (metersWidth);
+    if (expanded)
+        meters.removeFromBottom (bell + layout::gap);
+    top.removeFromRight (layout::gap);
     for (auto [meter, label] : { std::pair<juce::Component*, juce::Component*> { &gainReduction, &gainReductionLabel },
                                  std::pair<juce::Component*, juce::Component*> { &output, &outputLabel },
                                  std::pair<juce::Component*, juce::Component*> { &loudness, &loudnessLabel } })
@@ -294,11 +314,13 @@ void Body::resized()
         label->setBounds (strip.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
         meter->setBounds (strip);
     }
-    picture.setBounds (area);
+    picture.setBounds (top);
+    slabBounds = slabBounds.withTrimmedTop (bell);
 
     auto content = slabBounds.withTrimmedTop (ControlSlab::paddingTop).withTrimmedBottom (ControlSlab::paddingBottom).reduced (ControlSlab::paddingSide, 0);
     std::vector<juce::Rectangle<int>> dividers;
-    const auto toSlab = [&slabBounds] (juce::Rectangle<int> r) { return r - slabBounds.getPosition(); };
+    const auto slabOrigin = slab.getPosition();
+    const auto toSlab = [slabOrigin] (juce::Rectangle<int> r) { return r - slabOrigin; };
     words.clear();
 
     if (expanded)
@@ -331,7 +353,7 @@ void Body::resized()
         };
 
         caption ("Character", x = lefts[0]);
-        for (auto* k : { inflateKnob, curveKnob, clipKnob })
+        for (auto* k : { curveKnob, clipKnob })
             place (k);
         caption ("Limiting", x = lefts[1]);
         for (auto* k : { attackKnob, releaseKnob, transientLinkKnob, releaseLinkKnob })
@@ -369,10 +391,10 @@ void Body::resized()
         dividers.push_back (toSlab ({ content.getX(), content.getY() - advancedGap / 2, content.getWidth(), 1 }));
     }
 
-    // Gain and Ceiling, centred on the slab, side by side.
-    const int pair = 2 * heroWidth + groupGap;
-    int x = content.getCentreX() - pair / 2;
-    for (auto* hero : { &gainHero, &ceilingHero })
+    // Gain, Ceiling and Inflate, centred on the slab, side by side.
+    const int heroes = heroCount * heroWidth + (heroCount - 1) * groupGap;
+    int x = content.getCentreX() - heroes / 2;
+    for (auto* hero : { &gainHero, &ceilingHero, &inflateHero })
     {
         hero->setBounds (x, content.getY(), heroWidth, heroRow);
         x += heroWidth + groupGap;
