@@ -1,7 +1,8 @@
 #pragma once
 
-// limiter1's display (the spec's "The level graph"): plugkit's Peak History Graph filling the display, as eq1's and gate1's graphs do, with the Ceiling
-// Line over it to drag the Ceiling, and a top bar as every plugin's picture has one. At the top bar's left, the State
+// limiter1's display (the spec's "Level display"): plugkit's Peak History Graph filling the display, as eq1's and gate1's
+// graphs do, in its combined layout (one waveform of the louder channel, the Gain Reduction hanging from the top with its
+// tags, the Short-term loudness as an orange line), with one Ceiling Line across it to drag the Ceiling, and a top bar as every plugin's picture has one. At the top bar's left, the State
 // Light with the Gain Reduction now as a reading ("2.4 dB"), or the word "Clear" while nothing is taken, then Unity and
 // Delta as compact pills (plugkit's design system: a display's toggles sit on its top bar). At its right, the Integrated loudness against
 // the Target ("Integrated · target −14", then "−14.1 LUFS"), and Match, which sets Gain so the loudness meets the Target;
