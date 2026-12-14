@@ -573,6 +573,59 @@ TEST_CASE ("The display's top bar: the State Light's Gain Reduction, Unity and D
     CHECK (display.loudnessLabel().isEmpty());
 }
 
+TEST_CASE ("The display is one combined waveform: the louder channel, the Gain Reduction hanging from the top with a tag at most every half second, the Short-term loudness line and one Ceiling Line")
+{
+    Editor host;
+    auto& display = bodyOf (host).display();
+    auto& graph = display.graph();
+    CHECK (graph.layout() == plugkit::ui::PeakHistoryGraph::Layout::combined);
+    CHECK (graph.hasLoudnessLine());
+    CHECK (display.ceilingLine().combined());
+    // One graph: no other Peak History Graph in the editor.
+    CHECK (host.findAll<plugkit::ui::PeakHistoryGraph>().size() == 1);
+    // No box: it fades into the window at its edges.
+    CHECK (plugkit::ui::PeakHistoryGraph::edgeFades.left > 0.0f);
+
+    host.set (ids::gainId, 12.0f);
+    playBeat (host, 3.0);
+    host.settle();
+    const auto tags = graph.reductionTags();
+    CHECK_FALSE (tags.empty());
+    // At most one a half-second over the five seconds shown.
+    CHECK (tags.size() <= static_cast<size_t> (plugkit::ui::PeakHistoryGraph::spanSeconds / plugkit::ui::PeakHistoryGraph::tagSeconds) + 1);
+    for (const auto& tag : tags)
+        CHECK (tag.db >= plugkit::ui::PeakHistoryGraph::tagLeastDb);
+    CHECK (std::isfinite (graph.loudnessAgo (0)));
+}
+
+TEST_CASE ("Dragging the Ceiling Line sets the Ceiling as one undo step, and a double-click returns its default")
+{
+    Editor host;
+    auto& line = bodyOf (host).display().ceilingLine();
+    auto& history = host.processor.session().editHistory();
+    const float before = host.value (ids::ceilingId);
+    const int steps = history.undoSteps();
+    const auto from = line.handleCentre();
+    const auto to = from.translated (0.0f, 40.0f);
+    line.mouseDown (harness::mouseEvent (line, from, juce::ModifierKeys::leftButtonModifier, from));
+    line.mouseDrag (harness::mouseEvent (line, to, juce::ModifierKeys::leftButtonModifier, from));
+    line.mouseUp (harness::mouseEvent (line, to, {}, from));
+    // Down is quieter.
+    CHECK (host.value (ids::ceilingId) < before);
+    CHECK (history.undoSteps() == steps + 1);
+    REQUIRE (history.canUndo());
+    history.undo();
+    CHECK (host.value (ids::ceilingId) == before);
+
+    host.set (ids::ceilingId, -6.0f);
+    REQUIRE (host.value (ids::ceilingId) != before);
+    // The second press of a double-click.
+    const auto handle = line.handleCentre();
+    line.mouseDown (harness::mouseEvent (line, handle, juce::ModifierKeys::leftButtonModifier, handle, 2));
+    line.mouseUp (harness::mouseEvent (line, handle, {}, handle, 2));
+    CHECK_THAT (host.value (ids::ceilingId), WithinAbs (before, 1.0e-4));
+}
+
 TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
 {
     Editor host;

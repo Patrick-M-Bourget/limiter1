@@ -28,6 +28,12 @@ Display::Display (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& hi
     addAndMakeVisible (peaks);
     addAndMakeVisible (ceiling);
     ceiling.setGraphTop (static_cast<float> (ceilingRoom));
+    // One combined waveform (Pat, Dec 13, as Pro-L 2's): the louder channel rising from the bottom, what the limiter took
+    // off hanging from the top with a tag on each half-second's deepest, and the Short-term loudness as an orange line,
+    // with one Ceiling Line across it.
+    peaks.setLayout (plugkit::ui::PeakHistoryGraph::Layout::combined);
+    peaks.setLoudnessLine ([this] { return processor.readLoudness().shortTerm; });
+    ceiling.setCombined (true);
 
     // Unity: hear the limiting at the level that went in. Delta: hear only what it takes away.
     // What each does shows in the help strip under the footer (staple::setHelp).
