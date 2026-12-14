@@ -491,7 +491,9 @@ TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like
     host.settleUntil ([&] { return chip.getButtonText() == minus + "23 (Bcast)"; });
     CHECK (chip.getButtonText() == minus + "23 (Bcast)");
     CHECK (body.loudnessMeter().scaleText().contains ("Bcast"));
-    // (The scale chip's 0 px width at "Bcast +9" is plugkit's, fixed in plugkit PR 304; tested on the next re-pin.)
+    // The scale chip keeps its width for the longer name (plugkit PR 304).
+    host.settle();
+    CHECK (body.loudnessMeter().scaleChip().getWidth() > 0);
     CHECK_THAT (body.loudnessMeter().target(), WithinAbs (-23.0, 1.0e-6));
 
     // Match is the panel's too, and has nothing to reach while the Target is Off.
