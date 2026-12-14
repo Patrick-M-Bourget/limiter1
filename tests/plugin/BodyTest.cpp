@@ -204,8 +204,8 @@ TEST_CASE ("The Compact view: Gain, Ceiling and Inflate as big knobs and the met
     host.settleUntil ([&] { return bodyOf (host).isCompact(); });
     auto& body = bodyOf (host);
     CHECK (body.isCompact());
-    CHECK (editorOf (host).getWidth() == 760);
-    CHECK (editorOf (host).getHeight() == 470);
+    CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::compactWindow.defaultSize.x);
+    CHECK (editorOf (host).getHeight() == limiter1::PluginProcessor::compactWindow.defaultSize.y);
     CHECK_FALSE (body.display().isVisible());
     CHECK_FALSE (body.gainColumn().isVisible());
     CHECK_FALSE (body.ceilingControl().isVisible());

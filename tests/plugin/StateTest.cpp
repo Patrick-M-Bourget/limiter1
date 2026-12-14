@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -42,6 +43,103 @@ TEST_CASE ("A saved session restores every parameter in a new instance")
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
     CHECK (value (restored, limiter1::parameters::outputGainId) == -7.5f);
     CHECK (value (restored, limiter1::parameters::globalBypassId) == 1.0f);
+}
+
+TEST_CASE ("The editor's view (Compact, the tray, the loudness meter) is saved with the session, and loudness pauses unsaved")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor saved;
+    CHECK (saved.loudnessShown());
+    CHECK_FALSE (saved.trayOpen());
+    CHECK (saved.session().view() == plugkit::ui::Session::View::full);
+    saved.setTrayOpen (true);
+    saved.setLoudnessShown (false);
+    saved.session().setView (plugkit::ui::Session::View::compact);
+    REQUIRE (saved.canPauseLoudness());
+    saved.pauseLoudness (true);
+    CHECK (saved.loudnessPaused());
+    juce::MemoryBlock state;
+    saved.getStateInformation (state);
+
+    host::TemporaryProcessor restored;
+    restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    CHECK (restored.trayOpen());
+    CHECK_FALSE (restored.loudnessShown());
+    CHECK (restored.session().view() == plugkit::ui::Session::View::compact);
+    CHECK_FALSE (restored.loudnessPaused());
+
+    // A session from before the Loudness toggle shows the loudness meter.
+    host::TemporaryProcessor fresh;
+    juce::MemoryBlock plain;
+    fresh.getStateInformation (plain);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (plain.getData(), static_cast<int> (plain.getSize()));
+    REQUIRE (xml != nullptr);
+    xml->removeAttribute ("loudness");
+    juce::MemoryBlock older;
+    juce::AudioProcessor::copyXmlToBinary (*xml, older);
+    restored.setStateInformation (older.getData(), static_cast<int> (older.getSize()));
+    CHECK (restored.loudnessShown());
+}
+
+TEST_CASE ("Paused, the loudness readings hold while audio plays; a restart clears them; the editor's view states are no undo step")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    constexpr double rate = 48000.0;
+    constexpr int block = 480;
+    processor.prepareToPlay (rate, block);
+    juce::MidiBuffer midi;
+    // A second of a -20 dBFS sine on both channels at a time: enough for the momentary and short-term windows to read.
+    double phase = 0.0;
+    const auto play = [&] (float amplitude, int blocks) {
+        juce::AudioBuffer<float> buffer (2, block);
+        for (int b = 0; b < blocks; ++b)
+        {
+            for (int i = 0; i < block; ++i, phase += 2.0 * juce::MathConstants<double>::pi * 997.0 / rate)
+                for (int c = 0; c < 2; ++c)
+                    buffer.setSample (c, i, amplitude * static_cast<float> (std::sin (phase)));
+            processor.processBlock (buffer, midi);
+        }
+    };
+    play (0.1f, 300);
+    const auto playing = processor.readLoudness();
+    REQUIRE (playing.momentary > plugkit::loudness::silence);
+    REQUIRE (playing.integrated > plugkit::loudness::silence);
+
+    processor.pauseLoudness (true);
+    REQUIRE (processor.loudnessPaused());
+    play (0.5f, 300);
+    const auto held = processor.readLoudness();
+    CHECK (held.momentary == playing.momentary);
+    CHECK (held.shortTerm == playing.shortTerm);
+    CHECK (held.integrated == playing.integrated);
+
+    // A restart while paused still clears Integrated at the next block.
+    processor.restartLoudness();
+    play (0.5f, 1);
+    CHECK (processor.readLoudness().integrated == plugkit::loudness::silence);
+    processor.pauseLoudness (false);
+    CHECK_FALSE (processor.loudnessPaused());
+
+    // None of the editor's view states is an undo step.
+    auto& history = processor.session().editHistory();
+    const bool couldUndo = history.canUndo();
+    processor.setLoudnessShown (false);
+    processor.setTrayOpen (true);
+    processor.session().setView (plugkit::ui::Session::View::compact);
+    processor.pauseLoudness (true);
+    CHECK (history.canUndo() == couldUndo);
+}
+
+TEST_CASE ("The Full view opens at 1060 x 640 and resizes; the Compact view is 960 x 520 and doesn't")
+{
+    using limiter1::PluginProcessor;
+    CHECK (PluginProcessor::window.defaultSize == juce::Point<int> { 1060, 640 });
+    CHECK (PluginProcessor::window.minimum.x >= 960);
+    CHECK (PluginProcessor::window.maximum.x > PluginProcessor::window.defaultSize.x);
+    CHECK (PluginProcessor::compactWindow.defaultSize == juce::Point<int> { 960, 520 });
+    CHECK (PluginProcessor::compactWindow.minimum == PluginProcessor::compactWindow.defaultSize);
+    CHECK (PluginProcessor::compactWindow.maximum == PluginProcessor::compactWindow.defaultSize);
 }
 
 TEST_CASE ("A state of another plugin's type changes nothing")

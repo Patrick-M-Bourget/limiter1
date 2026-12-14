@@ -19,8 +19,9 @@ namespace limiter1
 namespace
 {
 
-const juce::Identifier versionProperty { "version" }, advancedProperty { "advanced" }, trayProperty { "tray" };
-const juce::String advancedOpenText { "open" }, advancedClosedText { "closed" };
+const juce::Identifier versionProperty { "version" }, advancedProperty { "advanced" }, trayProperty { "tray" },
+    loudnessProperty { "loudness" };
+const juce::String advancedOpenText { "open" }, advancedClosedText { "closed" }, shownText { "shown" }, hiddenText { "hidden" };
 
 // Brings a saved state, or a Preset, from an older version up to stateVersion, one version at a time.
 void migrate (juce::ValueTree& state)
@@ -248,6 +249,7 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
     auto state = sessionState.saved();
     state.setProperty (advancedProperty, advancedOpen() ? advancedOpenText : advancedClosedText, nullptr);
     state.setProperty (trayProperty, trayOpen() ? advancedOpenText : advancedClosedText, nullptr);
+    state.setProperty (loudnessProperty, loudnessShown() ? shownText : hiddenText, nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -258,12 +260,14 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
         return;
     // A session saved without the editor's view, or by a host that dropped it, opens with the advanced row and the tray
-    // closed.
+    // closed and the loudness meter shown.
     sessionState.restore (juce::ValueTree::fromXml (*xml), [this] (juce::ValueTree& state) {
         setAdvancedOpen (state.getProperty (advancedProperty).toString() == advancedOpenText);
         state.removeProperty (advancedProperty, nullptr);
         setTrayOpen (state.getProperty (trayProperty).toString() == advancedOpenText);
         state.removeProperty (trayProperty, nullptr);
+        setLoudnessShown (state.getProperty (loudnessProperty).toString() != hiddenText);
+        state.removeProperty (loudnessProperty, nullptr);
     });
 }
 
