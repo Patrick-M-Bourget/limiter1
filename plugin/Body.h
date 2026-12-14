@@ -8,8 +8,9 @@
 // riding on a tag beside the thumb and its name at its foot; the Ceiling is the display's Ceiling Line. The controls you
 // tune now and then are in the Advanced tray (staple::DisplayTray), a small tab at the display's bottom-left that slides
 // out eq1's floating card over the display's foot, the controls on it in captioned groups (staple::ControlGroups):
-// Timing (Lookahead, Attack, Release with its Auto switch under it), Channel Linking (Transients, Release), Inflate
-// (Effect, Curve) and Clip. The tray covers only the display, never the meters. Whether it is open the processor holds and
+// Timing (Lookahead, Attack, and Release with its Auto icon above it), Channel Linking (Transients, with Release Link on
+// its ring), Inflate (Effect, with Curve on its ring) and Clip. The rings are plugkit's ParameterRing (Pat, Dec 14: one
+// knob for a value in its centre and another around it, as eq1's band Gain with its Dynamic Range ring). The tray covers only the display, never the meters. Whether it is open the processor holds and
 // saves with the session, in no Preset, A/B side or undo step (PluginProcessor::trayOpen). The set-once options (Style,
 // True Peak, Oversampling, Dither, the DC Filter) are the bottom bar's.
 //
@@ -30,7 +31,9 @@
 #include "plugkit/ui/staple/controls/DisplayTray.h"
 #include "plugkit/ui/staple/controls/FaderColumn.h"
 #include "plugkit/ui/staple/controls/HeroControl.h"
+#include "plugkit/ui/staple/controls/IconButton.h"
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
+#include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -80,10 +83,12 @@ public:
     staple::HeroControl& compactGainControl() { return bigGain; }
     staple::HeroControl& compactCeilingControl() { return bigCeiling; }
     staple::HeroControl& compactInflateControl() { return bigInflate; }
-    // The tray's knob on the host parameter with this ID (Lookahead, Attack, Release, Transient Link, Release Link,
-    // Inflate Effect, Inflate Curve, Clip).
+    // The tray's knob on the host parameter with this ID (Lookahead, Attack, Release, Transient Link, Inflate Effect,
+    // Clip), and the rings on two of them: Release Link on Transients', Inflate Curve on Effect's.
     staple::LabelledKnob& labelledKnob (const juce::String& parameterId);
-    staple::PillButton& autoReleaseButton() { return autoRelease; }
+    staple::ParameterRing& releaseLinkRing() { return *releaseLinkOnRing; }
+    staple::ParameterRing& curveRing() { return *curveOnRing; }
+    staple::IconButton& autoReleaseButton() { return autoRelease; }
 
     static constexpr int metersGap = 8;
     // The level meters' width; the input's, which has no number, is narrower.
@@ -91,9 +96,10 @@ public:
     // Gain, Ceiling and Inflate in the Compact view's row (staple::compactRow).
     static constexpr int compactCount = 3;
     static constexpr float smallKnob = 44.0f;
-    // The line under Release's name that holds its Auto switch.
-    static constexpr int autoLine = 26;
-    // The width of each control's cell in the tray, and the narrowest it goes to fit a narrow display.
+    // The Auto icon's side, over Release's knob (HeroControl's top icons' size), and the gap under it.
+    static constexpr int autoIcon = staple::HeroControl::topIcon, autoGap = staple::HeroControl::topIconsGap;
+    // The width of each control's cell in the tray, and the narrowest it goes to fit a narrow display; a knob with a ring
+    // takes its ring's room as well.
     static constexpr int trayCell = 64, narrowestTrayCell = 48;
 
 private:
@@ -111,16 +117,17 @@ private:
     void showLoudness (bool shown);
     void fitTray (int displayWidth);
 
-    // Release's cell in the tray: its knob, and its Auto switch on the line under its name.
-    class StackedCell final : public juce::Component
+    // A knob's cell in the tray: the knob, with a toggle icon above it (Release's Auto) or a ParameterRing over its face's
+    // ring lane (Transients' Release Link, Effect's Curve).
+    class TrayCell final : public juce::Component
     {
     public:
-        StackedCell (juce::Component& top, juce::Component& under, int underHeight);
+        TrayCell (staple::LabelledKnob& knob, juce::Component* above, juce::Component* ring);
         void resized() override;
 
     private:
-        juce::Component &upper, &lower;
-        int lowerHeight;
+        staple::LabelledKnob& knob;
+        juce::Component *above, *ring;
     };
 
     PluginProcessor& processor;
@@ -145,10 +152,11 @@ private:
 
     std::vector<std::unique_ptr<staple::LabelledKnob>> knobs;
     staple::LabelledKnob *lookaheadKnob = nullptr, *attackKnob = nullptr, *releaseKnob = nullptr, *transientLinkKnob = nullptr,
-                         *releaseLinkKnob = nullptr, *effectKnob = nullptr, *curveKnob = nullptr, *clipKnob = nullptr;
-    staple::PillButton autoRelease { "Auto" };
+                         *effectKnob = nullptr, *clipKnob = nullptr;
+    std::unique_ptr<staple::ParameterRing> releaseLinkOnRing, curveOnRing;
+    staple::IconButton autoRelease { "Auto Release", staple::Icon::automatic };
     std::unique_ptr<juce::ButtonParameterAttachment> autoReleaseAttachment;
-    std::unique_ptr<StackedCell> releaseCell;
+    std::vector<std::unique_ptr<TrayCell>> cells;
     staple::ControlGroups groups;
     staple::DisplayTray tray { "Advanced" };
     bool trayShown = false;

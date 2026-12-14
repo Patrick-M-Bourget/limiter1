@@ -78,21 +78,29 @@ staple::ChoiceChip::Config targetChipConfig()
 }
 } // namespace
 
-Body::StackedCell::StackedCell (juce::Component& top, juce::Component& under, int underHeight)
-    : upper (top), lower (under), lowerHeight (underHeight)
+Body::TrayCell::TrayCell (staple::LabelledKnob& k, juce::Component* iconAbove, juce::Component* ringOver)
+    : knob (k), above (iconAbove), ring (ringOver)
 {
     setInterceptsMouseClicks (false, true);
-    addAndMakeVisible (upper);
-    addAndMakeVisible (lower);
+    for (auto* c : { static_cast<juce::Component*> (&knob), above, ring })
+        if (c != nullptr)
+            addAndMakeVisible (*c);
 }
 
-void Body::StackedCell::resized()
+void Body::TrayCell::resized()
 {
     auto area = getLocalBounds();
-    const auto line = area.removeFromBottom (lowerHeight);
-    upper.setBounds (area);
-    const int width = std::min (line.getWidth(), lower.getWidth() > 0 ? lower.getWidth() : line.getWidth());
-    lower.setBounds (line.withSizeKeepingCentre (width, std::min (line.getHeight(), PillButton::compactHeight)));
+    if (above != nullptr)
+    {
+        above->setBounds (area.removeFromTop (autoIcon).withSizeKeepingCentre (autoIcon, autoIcon));
+        area.removeFromTop (autoGap);
+    }
+    // The knob at the cell's foot, so every cell's names line up whatever is above it.
+    knob.setBounds (area.withTrimmedTop (std::max (0, area.getHeight() - knob.idealHeight())));
+    // The ring lies over the knob's dial, which draws its lane; the ring itself is the keyboard's and the screen
+    // reader's element for it.
+    if (ring != nullptr)
+        ring->setBounds (getLocalArea (&knob.knob(), knob.knob().getLocalBounds()));
 }
 
 Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
@@ -174,26 +182,41 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     lookaheadKnob = &addKnob (ids::lookaheadId, "Lookahead", "How far ahead it sees a peak coming");
     attackKnob = &addKnob (ids::attackId, "Attack", "How fast it grabs a peak");
     releaseKnob = &addKnob (ids::releaseId, "Release", "How fast it lets go");
-    transientLinkKnob = &addKnob (ids::transientLinkId, "Transients", "How much the two channels share their fast limiting");
-    releaseLinkKnob = &addKnob (ids::releaseLinkId, "Release", "How much the two channels share their slow limiting");
-    effectKnob = &addKnob (ids::inflateEffectId, "Effect", "How full it sounds");
-    curveKnob = &addKnob (ids::inflateCurveId, "Curve", "Where Inflate adds its fullness, low or high in level");
+    transientLinkKnob = &addKnob (ids::transientLinkId, "Transients", "How much the two channels share their fast limiting; the ring, their slow");
+    effectKnob = &addKnob (ids::inflateEffectId, "Effect", "How full it sounds; the ring, where in level it adds it");
     clipKnob = &addKnob (ids::clipId, "Clip", "How much of the peaks it clips before it limits");
 
-    // Auto, a compact pill on the line under Release's name.
-    autoRelease.setCompact (std::nullopt);
+    // The multi-function knobs (Pat, Dec 14): Release Link on Transients' ring, filling from the start as a percent;
+    // Inflate Curve on Effect's, from 12 o'clock either way. Each reads as its own parameter, "Release Link" so it isn't
+    // taken for Timing's Release.
+    releaseLinkOnRing = std::make_unique<staple::ParameterRing> (transientLinkKnob->knob(), parameter (ids::releaseLinkId));
+    curveOnRing = std::make_unique<staple::ParameterRing> (effectKnob->knob(), parameter (ids::inflateCurveId), staple::ParameterRing::Fill::fromCentre);
+    staple::setHelp (*releaseLinkOnRing, "How much the two channels share their slow limiting", "Release Link");
+    staple::setHelp (*curveOnRing, "Where Inflate adds its fullness, low or high in level", "Inflate Curve");
+
+    // Auto, an icon above Release's knob (Pat, Dec 14: a knob's toggles are icons above it).
     autoRelease.setClickingTogglesState (true);
-    autoRelease.setSize (autoRelease.idealWidth(), PillButton::compactHeight);
+    autoRelease.setLitColour (staple::tokens::colour::curveMain);
     staple::setHelp (autoRelease, "Release follows the music", "Auto Release");
     autoReleaseAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::autoReleaseId), autoRelease);
-    releaseCell = std::make_unique<StackedCell> (*releaseKnob, autoRelease, autoLine);
+    const auto cell = [this] (LabelledKnob* knob, juce::Component* above = nullptr, juce::Component* ring = nullptr) {
+        cells.push_back (std::make_unique<TrayCell> (*knob, above, ring));
+        return static_cast<juce::Component*> (cells.back().get());
+    };
+    auto* lookaheadCell = cell (lookaheadKnob);
+    auto* attackCell = cell (attackKnob);
+    auto* releaseCell = cell (releaseKnob, &autoRelease);
+    auto* linkingCell = cell (transientLinkKnob, nullptr, releaseLinkOnRing.get());
+    auto* inflateCell = cell (effectKnob, nullptr, curveOnRing.get());
+    auto* clipCell = cell (clipKnob);
 
     // The groups, captions over them and a hairline between, each cell as tall as Release with Auto (fitTray).
     fitTray (std::numeric_limits<int>::max());
-    groups.setGroups ({ { "Timing", { lookaheadKnob, attackKnob, releaseCell.get() } },
-                        { "Channel Linking", { transientLinkKnob, releaseLinkKnob } },
-                        { "Inflate", { effectKnob, curveKnob } },
-                        { "Clip", { clipKnob } } });
+    const int ringCell = transientLinkKnob->knob().getIdealSize();
+    groups.setGroups ({ { "Timing", { lookaheadCell, attackCell, releaseCell } },
+                        { "Channel Linking", { linkingCell }, ringCell },
+                        { "Inflate", { inflateCell }, ringCell },
+                        { "Clip", { clipCell } } });
     tray.onToggled = [this] (bool open) { showTray (open, true); };
 
     // Tab goes as the eye does: the display's top bar and Ceiling Line, the Gain fader, the tray's tab, its controls
@@ -201,10 +224,10 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainFaderColumn.fader()),
                                 static_cast<juce::Component*> (&tray.openTab()), static_cast<juce::Component*> (&lookaheadKnob->knob()),
-                                static_cast<juce::Component*> (&attackKnob->knob()), static_cast<juce::Component*> (&releaseKnob->knob()),
-                                static_cast<juce::Component*> (&autoRelease), static_cast<juce::Component*> (&transientLinkKnob->knob()),
-                                static_cast<juce::Component*> (&releaseLinkKnob->knob()), static_cast<juce::Component*> (&effectKnob->knob()),
-                                static_cast<juce::Component*> (&curveKnob->knob()), static_cast<juce::Component*> (&clipKnob->knob()),
+                                static_cast<juce::Component*> (&attackKnob->knob()), static_cast<juce::Component*> (&autoRelease),
+                                static_cast<juce::Component*> (&releaseKnob->knob()), static_cast<juce::Component*> (&transientLinkKnob->knob()),
+                                static_cast<juce::Component*> (releaseLinkOnRing.get()), static_cast<juce::Component*> (&effectKnob->knob()),
+                                static_cast<juce::Component*> (curveOnRing.get()), static_cast<juce::Component*> (&clipKnob->knob()),
                                 static_cast<juce::Component*> (&tray.closeTab()), static_cast<juce::Component*> (&bigGain.knob()),
                                 static_cast<juce::Component*> (&bigCeiling.knob()), static_cast<juce::Component*> (&bigInflate.knob()),
                                 static_cast<juce::Component*> (&gainReduction), static_cast<juce::Component*> (&output),
@@ -255,7 +278,8 @@ void Body::fitTray (int displayWidth)
 {
     // The cells as wide as trayCell, or narrower, down to narrowestTrayCell, so the card fits on a narrow display.
     const auto room = displayWidth - 2 * staple::DisplayTray::margin - staple::DisplayTray::paddingX - staple::DisplayTray::paddingRight;
-    const int height = lookaheadKnob->idealHeight() + autoLine;
+    // As tall as Release with its icon, or a ringed knob, whichever is taller.
+    const int height = std::max (lookaheadKnob->idealHeight() + autoIcon + autoGap, transientLinkKnob->idealHeight());
     int cell = trayCell;
     groups.setCellSize (cell, height);
     while (cell > narrowestTrayCell && groups.idealWidth() > room)

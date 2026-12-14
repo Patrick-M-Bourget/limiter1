@@ -178,8 +178,7 @@ TEST_CASE ("The Advanced tray: closed, a tab at the graph's bottom-left; open, T
     CHECK (tab.getX() - graph.getX() <= staple::DisplayTray::margin);
     CHECK (graph.getBottom() - tab.getBottom() <= staple::DisplayTray::margin);
     CHECK_FALSE (groups.isVisible());
-    for (const auto* id : { ids::lookaheadId, ids::attackId, ids::releaseId, ids::transientLinkId, ids::releaseLinkId,
-                            ids::inflateEffectId, ids::inflateCurveId, ids::clipId })
+    for (const auto* id : { ids::lookaheadId, ids::attackId, ids::releaseId, ids::transientLinkId, ids::inflateEffectId, ids::clipId })
     {
         CAPTURE (id);
         CHECK_FALSE (body.labelledKnob (id).isShowing());
@@ -224,16 +223,28 @@ TEST_CASE ("The Advanced tray: closed, a tab at the graph's bottom-left; open, T
     in (ids::attackId, 0);
     in (ids::releaseId, 0);
     in (ids::transientLinkId, 1);
-    in (ids::releaseLinkId, 1);
     in (ids::inflateEffectId, 2);
-    in (ids::inflateCurveId, 2);
     in (ids::clipId, 3);
-    // Auto under Release, centred on it.
+    // The rings: Release Link on Transients' knob, Inflate Curve on Effect's, each its own parameter, over its knob.
+    for (auto [ring, knobId, name] : { std::tuple { &body.releaseLinkRing(), ids::transientLinkId, "Release Link" },
+                                       std::tuple { &body.curveRing(), ids::inflateEffectId, "Inflate Curve" } })
+    {
+        CAPTURE (name);
+        auto& knob = body.labelledKnob (knobId).knob();
+        CHECK (ring->getTitle() == name);
+        CHECK (ring->ringTitle().contains (name));
+        CHECK (body.getLocalArea (ring, ring->getLocalBounds()) == body.getLocalArea (&knob, knob.getLocalBounds()));
+        CHECK (staple::helpTextOf (*ring).isNotEmpty());
+    }
+    CHECK (body.releaseLinkRing().getFill() == staple::ParameterRing::Fill::fromStart);
+    CHECK (body.curveRing().getFill() == staple::ParameterRing::Fill::fromCentre);
+    // Auto, an icon above Release, centred on it.
     auto& autoRelease = body.autoReleaseButton();
     CHECK (autoRelease.isShowing());
     const auto release = body.getLocalArea (&body.labelledKnob (ids::releaseId), body.labelledKnob (ids::releaseId).getLocalBounds());
     const auto autoAt = body.getLocalArea (&autoRelease, autoRelease.getLocalBounds());
-    CHECK (autoAt.getY() >= release.getBottom());
+    CHECK (autoAt.getBottom() <= release.getY());
+    CHECK (autoRelease.getIcon() == staple::Icon::automatic);
     CHECK (std::abs (autoAt.getCentreX() - release.getCentreX()) <= 1);
     CHECK (card.contains (autoAt));
 
@@ -277,6 +288,52 @@ TEST_CASE ("The Advanced tray: closed, a tab at the graph's bottom-left; open, T
     CHECK (bodyOf (host).isTrayOpen());
 }
 
+TEST_CASE ("The tray's rings set their own parameters: a drag on the lane, and Alt with the arrows on the knob, each one undo step")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    body.showTray (true, false);
+    host.settleAnimations();
+    auto& edits = host.processor.session().editHistory();
+    for (auto [ring, knobId, id] : { std::tuple { &body.releaseLinkRing(), ids::transientLinkId, ids::releaseLinkId },
+                                     std::tuple { &body.curveRing(), ids::inflateEffectId, ids::inflateCurveId } })
+    {
+        CAPTURE (id);
+        auto& knob = body.labelledKnob (knobId).knob();
+        // From the middle of its range, so either way has room.
+        auto& p = *host.processor.parameterState().getParameter (id);
+        host.set (id, p.convertFrom0to1 (0.5f));
+        host.settle();
+        const float knobBefore = host.value (knobId);
+        const int steps = edits.undoSteps();
+
+        // A drag up on the lane at 12 o'clock raises the ring's parameter, and leaves the knob's.
+        const auto centre = knob.getFaceCentre();
+        const juce::Point<float> onLane { centre.x, centre.y - knob.getFaceRadius() - staple::ParameterRing::offset };
+        REQUIRE (knob.isOnRing (onLane));
+        const float atDrag = host.value (id);
+        const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+        knob.mouseDown (harness::mouseEvent (knob, onLane, mods, onLane));
+        knob.mouseDrag (harness::mouseEvent (knob, onLane.translated (0.0f, -40.0f), mods, onLane));
+        knob.mouseUp (harness::mouseEvent (knob, onLane.translated (0.0f, -40.0f), mods, onLane));
+        host.settle();
+        CHECK (host.value (id) > atDrag);
+        CHECK (host.value (knobId) == knobBefore);
+        CHECK (edits.undoSteps() == steps + 1);
+
+        // Alt with the down arrow on the knob lowers it again, the knob staying put.
+        knob.grabKeyboardFocus();
+        if (knob.hasKeyboardFocus (false))
+        {
+            const float atKey = host.value (id);
+            host.press (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::altModifier, 0));
+            host.settle();
+            CHECK (host.value (id) < atKey);
+            CHECK (host.value (knobId) == knobBefore);
+        }
+    }
+}
+
 TEST_CASE ("The tray's captions, ranges and defaults are the spec's")
 {
     Editor host;
@@ -294,8 +351,8 @@ TEST_CASE ("The tray's captions, ranges and defaults are the spec's")
     };
     for (const auto& row : { Row { ids::lookaheadId, "Lookahead", 0.0, 5.0, 1.0 }, Row { ids::attackId, "Attack", 0.0, 10.0, 2.0 },
                              Row { ids::releaseId, "Release", 1.0, 1000.0, 200.0 }, Row { ids::transientLinkId, "Transients", 0.0, 100.0, 100.0 },
-                             Row { ids::releaseLinkId, "Release", 0.0, 100.0, 100.0 }, Row { ids::inflateEffectId, "Effect", 0.0, 100.0, 0.0 },
-                             Row { ids::inflateCurveId, "Curve", -50.0, 50.0, 0.0 }, Row { ids::clipId, "Clip", 0.0, 6.0, 0.0 } })
+                             Row { ids::releaseLinkId, "", 0.0, 100.0, 100.0 }, Row { ids::inflateEffectId, "Effect", 0.0, 100.0, 0.0 },
+                             Row { ids::inflateCurveId, "", -50.0, 50.0, 0.0 }, Row { ids::clipId, "Clip", 0.0, 6.0, 0.0 } })
     {
         CAPTURE (row.id);
         auto& p = *host.processor.parameterState().getParameter (row.id);
@@ -303,8 +360,12 @@ TEST_CASE ("The tray's captions, ranges and defaults are the spec's")
         CHECK_THAT (range.start, WithinAbs (row.low, 1.0e-4));
         CHECK_THAT (range.end, WithinAbs (row.high, 1.0e-4));
         CHECK_THAT (range.convertFrom0to1 (p.getDefaultValue()), WithinAbs (row.byDefault, 1.0e-3));
-        CHECK (body.labelledKnob (row.id).labelText() == row.label);
+        if (juce::String (row.label).isNotEmpty())
+            CHECK (body.labelledKnob (row.id).labelText() == row.label);
     }
+    // The rings start at their parameters' defaults.
+    CHECK_THAT (body.releaseLinkRing().getValue(), WithinAbs (100.0, 1.0e-3));
+    CHECK_THAT (body.curveRing().getValue(), WithinAbs (0.0, 1.0e-3));
     CHECK (host.processor.parameterState().getParameter (ids::autoReleaseId)->getDefaultValue() == 1.0f);
     CHECK (body.autoReleaseButton().getToggleState());
 }
@@ -430,7 +491,9 @@ TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like
     host.settleUntil ([&] { return chip.getButtonText() == minus + "23 (Bcast)"; });
     CHECK (chip.getButtonText() == minus + "23 (Bcast)");
     CHECK (body.loudnessMeter().scaleText().contains ("Bcast"));
-    // (The scale chip's 0 px width at "Bcast +9" is plugkit's, fixed in plugkit PR 304; tested on the next re-pin.)
+    // The scale chip keeps its width for the longer name (plugkit PR 304).
+    host.settle();
+    CHECK (body.loudnessMeter().scaleChip().getWidth() > 0);
     CHECK_THAT (body.loudnessMeter().target(), WithinAbs (-23.0, 1.0e-6));
 
     // Match is the panel's too, and has nothing to reach while the Target is Off.
@@ -806,10 +869,13 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, the Gain fa
     CHECK (order (body.gainColumn().fader()) < order (tray.openTab()));
     CHECK (order (tray.openTab()) < order (body.labelledKnob (ids::lookaheadId).knob()));
     CHECK (order (body.labelledKnob (ids::lookaheadId).knob()) < order (body.labelledKnob (ids::attackId).knob()));
-    CHECK (order (body.labelledKnob (ids::releaseId).knob()) < order (body.autoReleaseButton()));
-    CHECK (order (body.autoReleaseButton()) < order (body.labelledKnob (ids::transientLinkId).knob()));
-    CHECK (order (body.labelledKnob (ids::releaseLinkId).knob()) < order (body.labelledKnob (ids::inflateEffectId).knob()));
-    CHECK (order (body.labelledKnob (ids::inflateCurveId).knob()) < order (body.labelledKnob (ids::clipId).knob()));
+    // A knob's icon before it, its ring after it.
+    CHECK (order (body.labelledKnob (ids::attackId).knob()) < order (body.autoReleaseButton()));
+    CHECK (order (body.autoReleaseButton()) < order (body.labelledKnob (ids::releaseId).knob()));
+    CHECK (order (body.labelledKnob (ids::transientLinkId).knob()) < order (body.releaseLinkRing()));
+    CHECK (order (body.releaseLinkRing()) < order (body.labelledKnob (ids::inflateEffectId).knob()));
+    CHECK (order (body.labelledKnob (ids::inflateEffectId).knob()) < order (body.curveRing()));
+    CHECK (order (body.curveRing()) < order (body.labelledKnob (ids::clipId).knob()));
     CHECK (order (body.labelledKnob (ids::clipId).knob()) < order (tray.closeTab()));
     CHECK (order (tray.closeTab()) < order (body.gainReductionMeter()));
     CHECK (order (body.outputMeter()) < order (body.loudnessMeter()));
