@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Fonts.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Painting.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -29,12 +30,13 @@ Display::Display (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& hi
     ceiling.setGraphTop (static_cast<float> (ceilingRoom));
 
     // Unity: hear the limiting at the level that went in. Delta: hear only what it takes away.
-    for (auto [pill, tip] : { std::pair { &unity, "Unity: hear it at the level it went in, to judge the sound, not the loudness" },
-                              std::pair { &delta, "Delta: hear only what the limiter takes away" },
-                              std::pair { &match, "Match: set Gain so the loudness meets the Target" } })
+    // What each does shows in the help strip under the footer (staple::setHelp).
+    for (auto [pill, help] : { std::pair { &unity, "Hear it at the level it went in, to judge the sound, not the loudness" },
+                               std::pair { &delta, "Hear only what the limiter takes away" },
+                               std::pair { &match, "Sets Gain so the loudness meets the Target" } })
     {
         pill->setCompact (std::nullopt);
-        pill->setTooltip (tip);
+        staple::setHelp (*pill, help, pill->getButtonText());
         addAndMakeVisible (*pill);
     }
     unity.setClickingTogglesState (true);
@@ -127,15 +129,11 @@ void Display::resized()
     }
     match.setBounds (bar.getRight() - match.idealWidth(), bar.getY(), match.idealWidth(), PillButton::compactHeight);
 
-    // The graph under the top bar, with room for the Ceiling Line's pill above it.
-    auto graphArea = getLocalBounds().withTrimmedTop (bar.getBottom() + pillGap + ceilingRoom).reduced (graphInset, 0).withTrimmedBottom (graphBottomInset);
+    // The graph fills the display, as eq1's and gate1's do, the top bar over it, with room for the Ceiling Line's pill at
+    // the top.
+    auto graphArea = getLocalBounds().withTrimmedTop (ceilingRoom);
     peaks.setBounds (graphArea);
     ceiling.setBounds (graphArea.withTop (graphArea.getY() - ceilingRoom));
-}
-
-void Display::paint (juce::Graphics& g)
-{
-    staple::paintWell (g, getLocalBounds().toFloat());
 }
 
 void Display::paintOverChildren (juce::Graphics& g)
@@ -163,7 +161,6 @@ void Display::paintOverChildren (juce::Graphics& g)
         g.setColour (colour::text3);
         g.drawText (label, right, juce::Justification::centredRight, false);
     }
-    staple::paintWellEdge (g, getLocalBounds().toFloat());
 }
 
 } // namespace limiter1

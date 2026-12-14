@@ -181,13 +181,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
                 floatParameter (clipId, "Clip", linearRange (ranges::clip), defaults.clipDb, clipText()),
                 choiceParameter (ditherId, "Dither", depths, ditherName, defaults.dither),
                 choiceParameter (noiseShapingId, "Noise Shaping", shapings, noiseShapingName, defaults.noiseShaping),
-                onOff (dcFilterId, "DC Filter", defaults.dcFilter),
-                floatParameter (outputGainId, "Output Gain", linearRange (ranges::outputGain), defaults.outputGainDb, withText (2, "dB")),
-                onOff (globalBypassId, "Global Bypass", false));
+                onOff (dcFilterId, "DC Filter", defaults.dcFilter));
+    plugkit::ui::addOutputParameters (layout, plugkit::ui::OutputParameterIds::withoutAutoGain());
+    layout.add (onOff (globalBypassId, "Global Bypass", false));
     return layout;
 }
 
-SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
+SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters) : output (parameters, plugkit::ui::OutputParameterIds::withoutAutoGain())
 {
     const auto raw = [&parameters] (const char* id) { return parameters.getRawParameterValue (id); };
     gain = raw (gainId);
@@ -208,7 +208,6 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters)
     dither = raw (ditherId);
     noiseShaping = raw (noiseShapingId);
     dcFilter = raw (dcFilterId);
-    outputGain = raw (outputGainId);
     globalBypass = raw (globalBypassId);
 }
 
@@ -232,7 +231,7 @@ Settings SettingsReader::read() const
              .dither = choiceOf (dither, depths),
              .noiseShaping = choiceOf (noiseShaping, shapings),
              .dcFilter = isOn (dcFilter),
-             .outputGainDb = plainOf (outputGain),
+             .output = output.read(),
              .globalBypass = isOn (globalBypass),
              .unity = unity.load(),
              .delta = delta.load() };

@@ -5,9 +5,10 @@
 //
 // A mastering limiter built from plugkit's pieces (the spec's Signal flow), in this order:
 // - DC filter: plugkit's DcBlocker at 10 Hz, its on/off a crossfade (plugkit's Crossfade), so a switch never clicks.
-// - The limiter: plugkit's TwoStageLimiter, which holds Gain, Inflate, Clip, the two stages, the true-peak catch,
-//   Unity and Delta (plugkit/TwoStageLimiter.h).
-// - Output Gain: a cut only (Settings.h), gliding (plugkit's Smoother), so the Ceiling still holds after it.
+// - The limiter: plugkit's TwoStageLimiter, which holds Gain, Inflate, Clip, the two stages, the Output section, the
+//   true-peak catch, Unity and Delta (plugkit/TwoStageLimiter.h). The Output section is plugkit's OutputStage, eq1's:
+//   Output Gain, Output Pan in its Pan Mode and Phase Invert, played just before the catch, so the Ceiling is the last
+//   word: Output Gain cuts turn the output down, boosts are caught at the Ceiling. No Auto Gain: Unity does that job.
 // - Dither: plugkit's Dither, the last stage that changes a sample; Off passes every sample bit for bit.
 // - Global Bypass: a crossfade to the input as it arrived, delayed by the latency, so the switch lines up.
 //
@@ -42,7 +43,8 @@ struct LevelRecord
 {
     // The limiter's input, after the DC filter and Gain, as a sample peak: what it is asked to hold under the Ceiling.
     double leftInputDb = plugkit::levelFloorDb, rightInputDb = plugkit::levelFloorDb;
-    // The limiter's output, before Output Gain and Dither, as a sample peak: what the Ceiling holds. Under Delta, what
+    // The limiter's output, before the Output section and Dither, as a sample peak: what the Ceiling holds. Under
+    // Delta, what
     // the limiter takes away.
     double leftOutputDb = plugkit::levelFloorDb, rightOutputDb = plugkit::levelFloorDb;
     // The most Gain Reduction in the run: both stages and the catch, and each stage alone.
@@ -104,7 +106,6 @@ private:
     plugkit::DcBlocker dcBlocker;
     plugkit::Smoother dcShare; // 0 plays the input as it is, 1 through the DC filter
     plugkit::dynamics::TwoStageLimiter limiter;
-    plugkit::Smoother outputGain;
     plugkit::Dither dither;
     plugkit::Smoother bypassShare; // 0 plays the limited output, 1 the delayed input
     plugkit::DelayLine bypassDelay;

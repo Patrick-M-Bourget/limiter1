@@ -19,7 +19,7 @@ namespace limiter1
 namespace
 {
 
-const juce::Identifier versionProperty { "version" }, advancedProperty { "advanced" };
+const juce::Identifier versionProperty { "version" }, advancedProperty { "advanced" }, trayProperty { "tray" };
 const juce::String advancedOpenText { "open" }, advancedClosedText { "closed" };
 
 // Brings a saved state, or a Preset, from an older version up to stateVersion, one version at a time.
@@ -100,6 +100,7 @@ plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::F
         listeningOff();
     };
     config.window = PluginProcessor::window;
+    config.compactWindow = PluginProcessor::compactWindow;
     config.userSettingsFile = std::move (userSettingsFile);
     config.presetFolder = std::move (presetFolder);
     return config;
@@ -246,6 +247,7 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = sessionState.saved();
     state.setProperty (advancedProperty, advancedOpen() ? advancedOpenText : advancedClosedText, nullptr);
+    state.setProperty (trayProperty, trayOpen() ? advancedOpenText : advancedClosedText, nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -255,10 +257,13 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
         return;
-    // A session saved without the editor's view, or by a host that dropped it, opens with the advanced row closed.
+    // A session saved without the editor's view, or by a host that dropped it, opens with the advanced row and the tray
+    // closed.
     sessionState.restore (juce::ValueTree::fromXml (*xml), [this] (juce::ValueTree& state) {
         setAdvancedOpen (state.getProperty (advancedProperty).toString() == advancedOpenText);
         state.removeProperty (advancedProperty, nullptr);
+        setTrayOpen (state.getProperty (trayProperty).toString() == advancedOpenText);
+        state.removeProperty (trayProperty, nullptr);
     });
 }
 

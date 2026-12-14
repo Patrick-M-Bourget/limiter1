@@ -8,6 +8,7 @@
 #include "plugkit/ui/FooterBypass.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/LevelHistory.h"
+#include "plugkit/ui/OutputPopover.h"
 #include "plugkit/ui/OutputReadout.h"
 #include "plugkit/ui/UiScaleMenu.h"
 
@@ -19,10 +20,11 @@ namespace limiter1
 {
 
 // The footer along the editor's bottom, laid out with staple::tokens::footer as every plugin's is: Global Bypass at the
-// far left, then the Style and Target selectors ("Style: Transparent", "Target: Streaming −14"); at the right the
-// Advanced toggle, which opens the body's advanced row, the Output readout, draggable as Output Gain, and the UI Scale
-// menu. A Style picked here sets its own Attack and Release with it, as one undo step (PluginProcessor::chooseStyle). It
-// reads the processor on the editor's tick.
+// far left, then the Style and Target dropdowns ("Style: Transparent", "Target: Streaming −14"), as every plugin's mode
+// and type choices are; at the right the Advanced toggle, which opens the body's advanced row, the Output readout,
+// draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output Gain, Pan Mode, Output
+// Pan and Phase Invert), and the UI Scale menu. A Style picked here sets its own Attack and Release with it, as one undo
+// step (PluginProcessor::chooseStyle). It reads the processor on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
@@ -35,6 +37,7 @@ public:
     plugkit::ui::FooterSelector& targetSelector() { return target; }
     plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
     plugkit::ui::OutputReadout& outputReadout() { return output; }
+    plugkit::ui::OutputPopover& outputPopover() { return popover; }
     plugkit::ui::UiScaleMenu& uiScaleMenu() { return uiScale; }
 
     // A Target as its selector reads it: its name and its loudness ("Streaming −14"), or "Off".
@@ -49,6 +52,7 @@ private:
     plugkit::ui::FooterAdvanced advanced;
     plugkit::ui::OutputReadout output;
     std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
+    plugkit::ui::OutputPopover popover;
     plugkit::ui::UiScaleMenu uiScale;
 };
 

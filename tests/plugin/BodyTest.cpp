@@ -1,4 +1,4 @@
-// The editor's body and footer: Gain and Ceiling up front with their readings and hints; the footer's pieces in the
+// The editor's body and footer: the Full view's Gain fader and Limiter tray, and the Compact view, with readings and hints; the footer's pieces in the
 // suite's order, Style picked with its own Attack and Release as one undo step; the footer's Advanced opening the
 // advanced row, kept with the session but in no Preset or undo step; Noise Shaping greyed while Dither is off; the
 // latency's reading; the display's top bar (the State Light, Unity, Delta, the loudness against the Target and Match);
@@ -8,6 +8,8 @@
 #include "PluginEditor.h"
 #include "TemporaryProcessor.h"
 #include "plugkit/test/EditorHarness.h"
+
+#include "plugkit/ui/staple/Help.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -98,39 +100,147 @@ void writeShot (Editor& host, const juce::String& name) { harness::writeSnapshot
 
 } // namespace
 
-TEST_CASE ("Up front: Gain and Ceiling alone, each with its reading and hint, the advanced row closed")
+TEST_CASE ("The Full view: Gain as a fader at the graph's left, the Limiter pill at its foot, the tray closed")
 {
     Editor host;
     auto& body = bodyOf (host);
     host.settle();
+    CHECK_FALSE (body.isCompact());
     CHECK_FALSE (body.isExpanded());
-    CHECK (body.gainControl().isShowing());
-    CHECK (body.ceilingControl().isShowing());
-    CHECK (body.gainControl().hintText() == "How much louder");
-    CHECK (body.ceilingControl().hintText() == "Highest peak out");
-    CHECK (body.gainControl().knob().getTitle() == "Gain");
-    CHECK (body.ceilingControl().knob().getTitle() == "Ceiling");
-    for (const auto* id : { ids::inflateEffectId, ids::inflateCurveId, ids::clipId, ids::attackId, ids::releaseId, ids::transientLinkId,
+    CHECK_FALSE (body.isTrayOpen());
+    auto& gain = body.gainColumn();
+    CHECK (gain.isShowing());
+    CHECK (gain.fader().getTitle() == "Gain");
+    CHECK (staple::helpTextOf (gain) == "How much louder");
+    REQUIRE (gain.hasTray());
+    CHECK (gain.trayButton()->getButtonText() == "Limiter");
+    CHECK_FALSE (gain.isTrayOpen());
+    // The tray closed: no slab, no Ceiling or Inflate, no advanced row.
+    CHECK_FALSE (body.controlSlab().isVisible());
+    CHECK_FALSE (body.ceilingControl().isVisible());
+    CHECK_FALSE (body.inflateControl().isVisible());
+    CHECK_FALSE (body.compactGainControl().isVisible());
+    for (const auto* id : { ids::inflateCurveId, ids::clipId, ids::attackId, ids::releaseId, ids::transientLinkId,
                             ids::releaseLinkId, ids::lookaheadId })
     {
         CAPTURE (id);
         CHECK_FALSE (body.labelledKnob (id).isShowing());
     }
     CHECK_FALSE (body.truePeakButton().isShowing());
-    CHECK_FALSE (body.oversamplingSelector().isShowing());
 
-    // Centred on the slab, side by side.
-    const int middle = (body.gainControl().getX() + body.ceilingControl().getRight()) / 2;
-    CHECK (std::abs (middle - body.controlSlab().getBounds().getCentreX()) <= 1);
-    CHECK (body.gainControl().getY() == body.ceilingControl().getY());
+    // The fader runs down the body's left edge, the graph beside it to the meters, both to the body's foot.
+    const auto graph = body.display().getBounds();
+    CHECK (gain.getX() == 0);
+    CHECK (gain.getWidth() == staple::FaderColumn::width);
+    CHECK (gain.getBottom() == body.getHeight());
+    CHECK (graph.getX() == gain.getRight() + staple::tokens::layout::gap);
+    CHECK (graph.getBottom() == body.getHeight());
+    CHECK (graph.getRight() < body.gainReductionMeter().getX());
 
-    CHECK (body.gainControl().valueText() == "0.0 dB");
-    CHECK (body.ceilingControl().valueText() == minus + "1.0 dBTP");
+    // Its reading over it.
+    CHECK (gain.valueText() == "0.0 dB");
     host.set (ids::gainId, 6.5f);
+    host.settleUntil ([&] { return gain.valueText() == "+6.5 dB"; });
+    CHECK (gain.valueText() == "+6.5 dB");
+    // Its track fills to the gain that gets through: all of it while nothing is limited.
+    REQUIRE (gain.fader().readLevel != nullptr);
+    CHECK_THAT (gain.fader().readLevel(), WithinAbs (6.5, 0.05));
+}
+
+TEST_CASE ("The Limiter pill opens the tray: Ceiling and Inflate on a slab floating over the graph's foot")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    auto& pill = *body.gainColumn().trayButton();
+    pill.setToggleState (true, juce::dontSendNotification);
+    pill.onClick();
+    host.settleAnimations();
+    CHECK (body.isTrayOpen());
+    CHECK (pill.getToggleState());
+    CHECK (host.processor.trayOpen());
+    CHECK (body.controlSlab().isShowing());
+    CHECK (body.ceilingControl().isShowing());
+    CHECK (body.inflateControl().isShowing());
+    CHECK (body.ceilingControl().hintText() == "Highest peak out");
+    CHECK (body.inflateControl().hintText() == "How full it sounds");
+    CHECK (body.ceilingControl().knob().getTitle() == "Ceiling");
+    CHECK (body.inflateControl().knob().getTitle() == "Inflate Effect");
+    CHECK (body.ceilingControl().getY() == body.inflateControl().getY());
+
+    // Centred under the graph, no wider than its two knobs in plugkit's main panel row, flush with the body's foot.
+    const auto slab = body.controlSlab().getBounds();
+    const auto graph = body.display().getBounds();
+    CHECK (slab.getWidth() == staple::mainPanel::slabWidth (0, staple::mainPanel::heroesWidth (2), 0));
+    CHECK (std::abs (slab.getCentreX() - graph.getCentreX()) <= 1);
+    CHECK (slab.getBottom() == body.getHeight());
+    const int middle = (body.ceilingControl().getX() + body.inflateControl().getRight()) / 2;
+    CHECK (std::abs (middle - slab.getCentreX()) <= 1);
+
+    CHECK (body.ceilingControl().valueText() == minus + "1.0 dBTP");
     host.set (ids::truePeakId, 0.0f);
     host.settleUntil ([&] { return body.ceilingControl().valueText().endsWith ("dBFS"); });
-    CHECK (body.gainControl().valueText() == "+6.5 dB");
     CHECK (body.ceilingControl().valueText() == minus + "1.0 dBFS");
+
+    // Kept with the session, so it opens as it was left.
+    const auto saved = savedSession (host.processor);
+    pill.setToggleState (false, juce::dontSendNotification);
+    pill.onClick();
+    host.settleAnimations();
+    CHECK_FALSE (body.isTrayOpen());
+    CHECK_FALSE (body.controlSlab().isVisible());
+    host.processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+    reopen (host);
+    CHECK (bodyOf (host).isTrayOpen());
+    CHECK (bodyOf (host).gainColumn().isTrayOpen());
+}
+
+TEST_CASE ("The Compact view: Gain, Ceiling and Inflate as big knobs and the meters, no graph, no Advanced")
+{
+    Editor host;
+    auto& session = host.processor.session();
+    REQUIRE (session.offersCompactView());
+    session.setView (plugkit::ui::Session::View::compact);
+    host.settleUntil ([&] { return bodyOf (host).isCompact(); });
+    auto& body = bodyOf (host);
+    CHECK (body.isCompact());
+    CHECK (editorOf (host).getWidth() == 760);
+    CHECK (editorOf (host).getHeight() == 470);
+    CHECK_FALSE (body.display().isVisible());
+    CHECK_FALSE (body.gainColumn().isVisible());
+    CHECK_FALSE (body.ceilingControl().isVisible());
+    CHECK_FALSE (body.ceilingOpener().isVisible());
+    CHECK_FALSE (footerOf (host).advancedToggle().isVisible());
+    for (auto* hero : { &body.compactGainControl(), &body.compactCeilingControl(), &body.compactInflateControl() })
+    {
+        CHECK (hero->isShowing());
+        CHECK (hero->knob().getWidth() >= static_cast<int> (staple::tokens::knob::hero));
+        CHECK (hero->getBottom() <= body.controlSlab().getBottom());
+        CHECK (hero->getRight() < body.gainReductionMeter().getX());
+    }
+    CHECK (body.compactGainControl().knob().getTitle() == "Gain");
+    CHECK (body.compactGainControl().getRight() <= body.compactCeilingControl().getX());
+    CHECK (body.compactCeilingControl().getRight() <= body.compactInflateControl().getX());
+    CHECK (body.controlSlab().isShowing());
+    CHECK (body.gainReductionMeter().isShowing());
+    CHECK (body.loudnessMeter().isShowing());
+    host.set (ids::gainId, 3.0f);
+    host.settleUntil ([&] { return body.compactGainControl().valueText() == "+3.0 dB"; });
+    CHECK (body.compactGainControl().valueText() == "+3.0 dB");
+
+    // With the advanced row open in the Full view, the Compact view still shows none of it.
+    host.processor.setAdvancedOpen (true);
+    host.settle();
+    CHECK_FALSE (body.labelledKnob (ids::attackId).isVisible());
+    CHECK_FALSE (body.ditherSelector().isVisible());
+
+    // Back to Full: the graph, the fader and Advanced again.
+    session.setView (plugkit::ui::Session::View::full);
+    host.settleUntil ([&] { return ! bodyOf (host).isCompact(); });
+    CHECK (body.display().isShowing());
+    CHECK (body.gainColumn().isShowing());
+    CHECK (footerOf (host).advancedToggle().isShowing());
+    CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::window.defaultSize.x);
 }
 
 TEST_CASE ("The Gain Reduction and Output meters read as the number above their bars, with no scale, like Loudness")
@@ -198,16 +308,20 @@ TEST_CASE ("The footer's Advanced opens the advanced row in four groups, kept wi
     CHECK (footerOf (host).advancedToggle().isOpen());
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
     CHECK (body.controlSlab().getHeight() > closedHeight);
+    // The slab spans the body, and the graph ends where its bell starts.
+    CHECK (body.controlSlab().getWidth() == body.getWidth());
+    CHECK (body.display().getBottom() == body.controlSlab().getY() + body.controlSlab().bellHeight());
     // The Advanced toggle stays where it was.
-    for (const auto* id : { ids::inflateEffectId, ids::inflateCurveId, ids::clipId, ids::attackId, ids::releaseId, ids::transientLinkId,
+    for (const auto* id : { ids::inflateCurveId, ids::clipId, ids::attackId, ids::releaseId, ids::transientLinkId,
                             ids::releaseLinkId, ids::lookaheadId })
     {
         CAPTURE (id);
         auto& knob = body.labelledKnob (id);
         CHECK (knob.isShowing());
-        // Above Gain and Ceiling.
-        CHECK (knob.getBottom() <= body.gainControl().getY());
-        CHECK (knob.hintText().isEmpty());
+        // Above Ceiling and Inflate, which show on the slab with the tray closed.
+        CHECK (knob.getBottom() <= body.ceilingControl().getY());
+        // What it does is its help, for the help strip under the footer.
+        CHECK (staple::helpTextOf (knob).isNotEmpty());
     }
     for (juce::Component* c : { static_cast<juce::Component*> (&body.autoReleaseButton()), static_cast<juce::Component*> (&body.truePeakButton()),
                                 static_cast<juce::Component*> (&body.oversamplingSelector()), static_cast<juce::Component*> (&body.ditherSelector()),
@@ -332,7 +446,7 @@ TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
 }
 
-TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, Gain and Ceiling, then the advanced row")
+TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, the Gain fader and the Limiter pill, Ceiling and Inflate, then the advanced row")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -341,14 +455,57 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, Gain and Ce
     CHECK (display.unityButton().getExplicitFocusOrder() < display.deltaButton().getExplicitFocusOrder());
     CHECK (display.deltaButton().getExplicitFocusOrder() < display.matchButton().getExplicitFocusOrder());
     CHECK (display.matchButton().getExplicitFocusOrder() < display.ceilingLine().getExplicitFocusOrder());
-    CHECK (body.gainControl().knob().getExplicitFocusOrder() < body.ceilingControl().knob().getExplicitFocusOrder());
-    CHECK (body.ceilingControl().knob().getExplicitFocusOrder() < body.labelledKnob (ids::inflateEffectId).knob().getExplicitFocusOrder());
+    CHECK (body.gainColumn().fader().getExplicitFocusOrder() < body.gainColumn().trayButton()->getExplicitFocusOrder());
+    CHECK (body.gainColumn().trayButton()->getExplicitFocusOrder() < body.ceilingControl().knob().getExplicitFocusOrder());
+    CHECK (body.ceilingControl().knob().getExplicitFocusOrder() < body.inflateControl().knob().getExplicitFocusOrder());
+    CHECK (body.inflateControl().knob().getExplicitFocusOrder() < body.labelledKnob (ids::inflateCurveId).knob().getExplicitFocusOrder());
     CHECK (body.labelledKnob (ids::releaseId).knob().getExplicitFocusOrder() < body.autoReleaseButton().getExplicitFocusOrder());
     CHECK (body.autoReleaseButton().getExplicitFocusOrder() < body.labelledKnob (ids::transientLinkId).knob().getExplicitFocusOrder());
     CHECK (body.ditherSelector().getExplicitFocusOrder() < body.dcFilterSelector().getExplicitFocusOrder());
 }
 
-TEST_CASE ("Snapshots: up front, with the advanced row open, and in Delta, limiting a beat")
+TEST_CASE ("The slide-out arrows beside Ceiling and Inflate slide out eq1's panel beside each knob, the slab widening to hold it")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    body.showTray (true, false);
+    CHECK_FALSE (body.ceilingPanel().isVisible());
+    CHECK_FALSE (body.inflatePanel().isVisible());
+    CHECK (body.ceilingOpener().isShowing());
+    CHECK (body.inflateOpener().isShowing());
+    const int closedWidth = body.controlSlab().getWidth();
+    const int inflateX = body.inflateControl().getX();
+
+    body.showCeilingPanel (true, false);
+    CHECK (body.isCeilingPanelOpen());
+    CHECK (body.ceilingPanel().isShowing());
+    CHECK (body.controlSlab().getWidth() == closedWidth + limiter1::Body::openPanelWidth());
+    // Between Ceiling and Inflate, centred on Ceiling's knob, Inflate moved aside.
+    CHECK (body.ceilingPanel().getX() >= body.ceilingControl().getRight());
+    CHECK (body.ceilingPanel().getRight() <= body.inflateControl().getX());
+    CHECK (body.inflateControl().getX() > inflateX);
+    CHECK (body.ceilingPanel().getWidth() == staple::tokens::slideOut::width);
+    // Its controls are the limiter's: Lookahead as the fader, Attack and Release as the knobs.
+    CHECK (body.ceilingPanel().threshold().getName() == "Lookahead");
+    host.set (ids::attackId, 4.0f);
+    host.settleUntil ([&] { return std::abs (body.ceilingPanel().firstKnob().getValue() - 4.0) < 1.0e-3; });
+    CHECK_THAT (body.ceilingPanel().firstKnob().getValue(), WithinAbs (4.0, 1.0e-3));
+
+    body.showInflatePanel (true, false);
+    CHECK (body.inflatePanel().isShowing());
+    CHECK (body.inflatePanel().getX() >= body.inflateControl().getRight());
+    CHECK (body.controlSlab().getWidth() == closedWidth + 2 * limiter1::Body::openPanelWidth());
+    CHECK (body.inflatePanel().threshold().getName() == "Clip");
+    CHECK (body.inflatePanel().threshold().getTextFromValue (0.0) == "Off");
+
+    body.showCeilingPanel (false, false);
+    body.showInflatePanel (false, false);
+    CHECK_FALSE (body.ceilingPanel().isVisible());
+    CHECK (body.controlSlab().getWidth() == closedWidth);
+}
+
+TEST_CASE ("Snapshots: the Full view with the tray closed and open, its panels, the advanced row and Delta, then the Compact view, limiting a beat")
 {
     Editor host;
     // Just after a kick, so the shot has the Gain Reduction it takes.
@@ -356,6 +513,15 @@ TEST_CASE ("Snapshots: up front, with the advanced row open, and in Delta, limit
     playBeat (host, 5.54);
     writeShot (host, "limiter1");
     CHECK (bodyOf (host).display().stateText() != "Clear");
+    bodyOf (host).showTray (true, false);
+    playBeat (host, 1.04);
+    writeShot (host, "limiter1-tray");
+    bodyOf (host).showCeilingPanel (true, false);
+    bodyOf (host).showInflatePanel (true, false);
+    playBeat (host, 1.04);
+    writeShot (host, "limiter1-panels");
+    bodyOf (host).showCeilingPanel (false, false);
+    bodyOf (host).showInflatePanel (false, false);
     openAdvanced (host);
     host.settleAnimations();
     playBeat (host, 1.04);
@@ -366,4 +532,9 @@ TEST_CASE ("Snapshots: up front, with the advanced row open, and in Delta, limit
     playBeat (host, 2.04);
     writeShot (host, "limiter1-delta");
     CHECK (host.processor.deltaOn());
+    click (bodyOf (host).display().deltaButton());
+    host.processor.session().setView (plugkit::ui::Session::View::compact);
+    host.settleUntil ([&] { return bodyOf (host).isCompact(); });
+    playBeat (host, 1.04);
+    writeShot (host, "limiter1-compact");
 }

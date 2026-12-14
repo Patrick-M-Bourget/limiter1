@@ -98,7 +98,7 @@ TEST_CASE ("Global Bypass passes the input delayed by exactly the Engine's laten
     Settings settings = layout (which);
     settings.gainDb = 12.0;
     settings.dcFilter = true;
-    settings.outputGainDb = -12.0;
+    settings.output.gainDb = -12.0;
     settings.dither = limiter1::DitherDepth::bits16;
     settings.globalBypass = true;
     limiter1::Engine engine;

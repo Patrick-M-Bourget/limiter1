@@ -8,6 +8,8 @@
 
 #include "limiter1/Settings.h"
 
+#include "plugkit/ui/OutputParameters.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <atomic>
@@ -33,7 +35,12 @@ inline constexpr const char* clipId = "clip";
 inline constexpr const char* ditherId = "dither";
 inline constexpr const char* noiseShapingId = "noise_shaping";
 inline constexpr const char* dcFilterId = "dc_filter";
+// The Output section's, plugkit's and eq1's (plugkit/ui/OutputParameters.h), without Auto Gain: Output Gain, Output Pan,
+// Pan Mode and Phase Invert.
 inline constexpr const char* outputGainId = "output_gain";
+inline constexpr const char* outputPanId = "output_pan";
+inline constexpr const char* panModeId = "pan_mode";
+inline constexpr const char* phaseInvertId = "phase_invert";
 // plugkit's: in no Preset or A/B side, and toggled by Cmd-B (plugkit/ui/PresetSettings.h).
 inline constexpr const char* globalBypassId = "global_bypass";
 
@@ -60,8 +67,8 @@ public:
 
 private:
     std::atomic<float>*gain, *ceiling, *style, *target, *attack, *release, *autoRelease, *transientLink, *releaseLink, *truePeak,
-        *oversampling, *lookahead, *inflateEffect, *inflateCurve, *clip, *dither, *noiseShaping, *dcFilter, *outputGain,
-        *globalBypass;
+        *oversampling, *lookahead, *inflateEffect, *inflateCurve, *clip, *dither, *noiseShaping, *dcFilter, *globalBypass;
+    plugkit::ui::OutputParameterReader output;
     std::atomic<bool> unity { false }, delta { false };
 };
 

@@ -21,6 +21,15 @@ staple::ChoiceChip::Config styleChip (PluginProcessor& processor)
     return config;
 }
 
+// eq1's output popover, with no Output Meter toggle (limiter1's meters always show) and no Auto Gain (Unity, on the
+// graph, does that job).
+plugkit::ui::OutputPopover::Options outputPopoverOptions()
+{
+    plugkit::ui::OutputPopover::Options options;
+    options.ids = plugkit::ui::OutputParameterIds::withoutAutoGain();
+    return options;
+}
+
 staple::ChoiceChip::Config targetChip()
 {
     staple::ChoiceChip::Config config;
@@ -45,6 +54,7 @@ Footer::Footer (PluginProcessor& p)
       bypass (p.parameterState(), parameters::globalBypassId),
       style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style", styleChip (p)),
       target (*p.parameterState().getParameter (parameters::targetId), p.session().editHistory(), "Target", targetChip()),
+      popover (p, p.parameterState(), outputPopoverOptions()),
       uiScale (p.session())
 {
     setName ("Footer");
@@ -57,6 +67,7 @@ Footer::Footer (PluginProcessor& p)
     outputGainAttachment = std::make_unique<juce::SliderParameterAttachment> (
         *p.parameterState().getParameter (parameters::outputGainId), output.outputGain());
     output.outputGain().onValueChange = [this] { tick (0.0); };
+    popover.attachTo (output, *this);
     // Left to right.
     int order = 0;
     for (juce::Component* child : { static_cast<juce::Component*> (&bypass), static_cast<juce::Component*> (&style),
@@ -72,7 +83,7 @@ Footer::Footer (PluginProcessor& p)
 void Footer::tick (double)
 {
     const auto settings = processor.heldSettings();
-    const auto text = plugkit::ui::outputReadoutText (settings.outputGainDb);
+    const auto text = plugkit::ui::outputReadoutText (settings.output.gainDb, plugkit::ui::outputGainSilentDb);
     if (output.getButtonText() != text)
     {
         output.setButtonText (text);
@@ -92,8 +103,12 @@ void Footer::resized()
     row.removeFromRight (footer::gap);
     output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
     row.removeFromRight (footer::gap);
-    advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()));
-    row.removeFromRight (footer::gap);
+    // The Compact view has no advanced row, so no Advanced.
+    if (advanced.isVisible())
+    {
+        advanced.setBounds (row.removeFromRight (advanced.getIdealWidth()));
+        row.removeFromRight (footer::gap);
+    }
     for (auto* selector : { &style, &target })
     {
         selector->setBounds (row.removeFromLeft (std::min (row.getWidth(), selector->getIdealWidth())));
@@ -121,6 +136,15 @@ PluginEditor::PluginEditor (PluginProcessor& p)
 
 void PluginEditor::layOutBody (juce::Rectangle<int> area)
 {
+    // The view the UI Scale menu picked (plugkit's Full and Compact views): the body shows it, and the footer's Advanced
+    // hides in the Compact view.
+    const bool compact = showsCompactView();
+    bodyComponent.setCompact (compact);
+    if (auto& advanced = footerComponent.advancedToggle(); advanced.isVisible() == compact)
+    {
+        advanced.setVisible (! compact);
+        footerComponent.resized();
+    }
     bodyComponent.setBounds (area);
 }
 

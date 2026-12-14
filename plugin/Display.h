@@ -1,6 +1,6 @@
 #pragma once
 
-// limiter1's display (the spec's "The level graph"): plugkit's Peak History Graph in the suite's well, with the Ceiling
+// limiter1's display (the spec's "The level graph"): plugkit's Peak History Graph filling the display, as eq1's and gate1's graphs do, with the Ceiling
 // Line over it to drag the Ceiling, and a top bar as every plugin's picture has one. At the top bar's left, the State
 // Light with the Gain Reduction now as a reading ("2.4 dB"), or the word "Clear" while nothing is taken, then Unity and
 // Delta as compact pills (plugkit's design system: a display's toggles sit on its top bar). At its right, the Integrated loudness against
@@ -25,7 +25,6 @@ class Display final : public juce::Component, private plugkit::ui::EditorTick::C
 public:
     Display (PluginProcessor& processor, plugkit::ui::LevelHistory<LevelRecord>& history);
 
-    void paint (juce::Graphics& g) override;
     void paintOverChildren (juce::Graphics& g) override;
     void resized() override;
 
@@ -44,7 +43,7 @@ public:
     staple::PillButton& matchButton() { return match; }
 
     // The top bar's height, the gap under it and the room the Ceiling Line's pill takes over the graph.
-    static constexpr int topBarTop = 10, topBarSide = 14, pillGap = 8, graphInset = 10, graphBottomInset = 8;
+    static constexpr int topBarTop = 10, topBarSide = 14, pillGap = 8;
     static constexpr int ceilingRoom = static_cast<int> (plugkit::ui::CeilingLine::pillHeight + plugkit::ui::CeilingLine::pillGap);
     // A Gain Reduction under this reads as Clear.
     static constexpr double clearBelowDb = 0.05;

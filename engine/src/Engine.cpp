@@ -36,7 +36,7 @@ void Engine::prepare (double newSampleRate, int maximumBlockSize, int numChannel
     runPosition = 0;
 
     const double glide = plugkit::glideTimeConstantSeconds * sampleRate;
-    for (auto* smoother : { &dcShare, &outputGain, &bypassShare })
+    for (auto* smoother : { &dcShare, &bypassShare })
         smoother->configure (glide, 1.0e-6);
 
     dcBlocker.prepare (channels, sampleRate, dcFilterHz);
@@ -69,7 +69,7 @@ void Engine::apply (bool snap)
     using plugkit::dynamics::glideTo;
     glideTo (dcShare, current.dcFilter ? 1.0 : 0.0, snap);
     limiter.set (current.limiter(), snap);
-    glideTo (outputGain, plugkit::decibelsToGain (std::clamp (current.outputGainDb, parameterRanges::outputGain.low, parameterRanges::outputGain.high)), snap);
+    limiter.setOutput (current.output, 0.0, snap);
     dither.set (current.dither, current.noiseShaping);
     glideTo (bypassShare, current.globalBypass ? 1.0 : 0.0, snap);
 }
@@ -107,7 +107,6 @@ void Engine::process (AudioBlock block)
 void Engine::processPiece (AudioBlock piece)
 {
     const int n = piece.numSamples;
-
     // The reference Global Bypass plays: the input as it arrived, delayed by the latency.
     std::array<float*, maxChannels> referencePointers { reference[0].data(), reference[1].data() };
     const AudioBlock referenceBlock { referencePointers.data(), piece.numChannels, n };
@@ -148,12 +147,6 @@ void Engine::processPiece (AudioBlock piece)
             peak = std::max (peak, std::abs (piece.channels[ch][i]));
     }
 
-    for (int i = 0; i < n; ++i)
-    {
-        const auto g = static_cast<float> (outputGain.next());
-        for (int ch = 0; ch < piece.numChannels; ++ch)
-            piece.channels[ch][i] *= g;
-    }
     dither.process (piece.channels, piece.numChannels, n);
     plugkit::crossfade (bypassShare, piece, { referenceBlock.channels, referenceBlock.numChannels, n });
 

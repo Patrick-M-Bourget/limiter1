@@ -3,6 +3,7 @@
 #include "plugkit/test/EditorHarness.h"
 #include "plugkit/ui/PresetSettings.h"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -48,10 +49,13 @@ TEST_CASE ("A state of another plugin's type changes nothing")
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
     set (processor, limiter1::parameters::outputGainId, -3.0f);
+    // Output Gain's range lands -3 dB a few float steps off on some platforms, so compare with the value as set.
+    const float before = value (processor, limiter1::parameters::outputGainId);
+    CHECK (before == Catch::Approx (-3.0f).margin (1.0e-4));
     juce::MemoryBlock other;
     juce::AudioProcessor::copyXmlToBinary (juce::XmlElement ("not_limiter1"), other);
     processor.setStateInformation (other.getData(), static_cast<int> (other.getSize()));
-    CHECK (value (processor, limiter1::parameters::outputGainId) == -3.0f);
+    CHECK (value (processor, limiter1::parameters::outputGainId) == before);
 }
 
 TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain at 0 dB")
