@@ -370,7 +370,7 @@ TEST_CASE ("The tray's captions, ranges and defaults are the spec's")
     CHECK (body.autoReleaseButton().getToggleState());
 }
 
-TEST_CASE ("The Compact view: Gain, Ceiling and Inflate as big knobs and the meters, no graph, no Advanced")
+TEST_CASE ("The Compact view: Gain and Ceiling as big knobs either side of the tray's controls but Clip, the meters lying under them, nothing overlapping at 960 x 520")
 {
     Editor host;
     auto& session = host.processor.session();
@@ -379,28 +379,106 @@ TEST_CASE ("The Compact view: Gain, Ceiling and Inflate as big knobs and the met
     host.settleUntil ([&] { return bodyOf (host).isCompact(); });
     auto& body = bodyOf (host);
     CHECK (body.isCompact());
-    CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::compactWindow.defaultSize.x);
-    CHECK (editorOf (host).getHeight() == limiter1::PluginProcessor::compactWindow.defaultSize.y);
+    CHECK (editorOf (host).getWidth() == 960);
+    CHECK (editorOf (host).getHeight() == 520);
     CHECK_FALSE (body.display().isVisible());
     CHECK_FALSE (body.gainColumn().isVisible());
     CHECK_FALSE (body.advancedTray().isVisible());
+    CHECK_FALSE (body.gainReductionMeter().isVisible());
+    CHECK_FALSE (body.loudnessMeter().isVisible());
     CHECK (footerOf (host).viewSwitch().shownView() == plugkit::ui::Session::View::compact);
-    for (auto* hero : { &body.compactGainControl(), &body.compactCeilingControl(), &body.compactInflateControl() })
+
+    // The strip, left to right: Gain, Timing, Channel Linking, Inflate, Ceiling, on the slab.
+    auto& strip = body.compactControls();
+    auto& groups = strip.groups();
+    CHECK (body.controlSlab().isShowing());
+    CHECK (groups.isShowing());
+    REQUIRE (groups.numGroups() == 3);
+    const auto slab = body.controlSlab().getBounds();
+    const auto groupsAt = groups.getBounds();
+    for (auto* hero : { &body.compactGainControl(), &body.compactCeilingControl() })
     {
         CHECK (hero->isShowing());
         CHECK (hero->knob().getWidth() >= static_cast<int> (staple::tokens::knob::hero));
-        CHECK (hero->getBottom() <= body.controlSlab().getBottom());
-        CHECK (hero->getRight() < body.gainReductionMeter().getX());
+        CHECK (hero->getLocalBounds().contains (hero->knob().getBounds())); // not clipped at its sides
+        CHECK (slab.contains (hero->getBounds()));
     }
+    CHECK (body.compactGainControl().getRight() <= groupsAt.getX());
+    CHECK (groupsAt.getRight() <= body.compactCeilingControl().getX());
+    CHECK (slab.contains (groupsAt));
     CHECK (body.compactGainControl().knob().getTitle() == "Gain");
-    CHECK (body.compactGainControl().getRight() <= body.compactCeilingControl().getX());
-    CHECK (body.compactCeilingControl().getRight() <= body.compactInflateControl().getX());
-    CHECK (body.controlSlab().isShowing());
-    CHECK (body.gainReductionMeter().isShowing());
-    CHECK (body.loudnessMeter().isShowing());
-    host.set (ids::gainId, 3.0f);
-    host.settleUntil ([&] { return body.compactGainControl().valueText() == "+3.0 dB"; });
-    CHECK (body.compactGainControl().valueText() == "+3.0 dB");
+    CHECK (body.compactCeilingControl().knob().getTitle() == "Ceiling");
+
+    // The same controls as the tray's, by the same names and with the same rings and Auto icon; no Clip.
+    for (const auto* id : { ids::lookaheadId, ids::attackId, ids::releaseId, ids::transientLinkId, ids::inflateEffectId })
+    {
+        CAPTURE (id);
+        auto* knob = strip.knob (id);
+        REQUIRE (knob != nullptr);
+        CHECK (knob->isShowing());
+        CHECK (knob->labelText() == body.labelledKnob (id).labelText());
+        CHECK (staple::helpTextOf (*knob) == staple::helpTextOf (body.labelledKnob (id)));
+        const auto at = body.getLocalArea (knob, knob->getLocalBounds());
+        CHECK (slab.contains (at));
+    }
+    CHECK (strip.knob (ids::clipId) == nullptr);
+    CHECK (strip.releaseLinkRing().getTitle() == "Release Link");
+    CHECK (strip.curveRing().getTitle() == "Inflate Curve");
+    CHECK (strip.autoReleaseButton().isShowing());
+    CHECK (strip.autoReleaseButton().getToggleState());
+    // A move in one view shows in the other.
+    host.set (ids::attackId, 5.0f);
+    host.settleUntil ([&] { return std::abs (strip.knob (ids::attackId)->knob().getValue() - 5.0) < 1.0e-3; });
+    CHECK_THAT (strip.knob (ids::attackId)->knob().getValue(), WithinAbs (5.0, 1.0e-3));
+    CHECK_THAT (body.labelledKnob (ids::attackId).knob().getValue(), WithinAbs (5.0, 1.0e-3));
+
+    // Under the slab, the meters lying down, the switch at their left showing TP first: the output's peaks over the Gain
+    // Reduction.
+    auto& peaks = body.compactPeakMeter();
+    auto& reduction = body.compactReductionMeter();
+    auto& meterSwitch = body.compactMeterSwitch();
+    CHECK (meterSwitch.isShowing());
+    CHECK (meterSwitch.chosen() == 0);
+    CHECK (meterSwitch.segment (0).getTitle() == "TP");
+    CHECK (meterSwitch.segment (1).getTitle() == "Loudness");
+    CHECK (peaks.isShowing());
+    CHECK (reduction.isShowing());
+    CHECK_FALSE (body.compactLoudnessMeter().isVisible());
+    CHECK (peaks.config().orientation == plugkit::ui::PeakMeter::Orientation::lying);
+    CHECK_THAT (peaks.config().lowDb, WithinAbs (-32.0, 1.0e-9));
+    CHECK_THAT (peaks.config().highDb, WithinAbs (0.0, 1.0e-9));
+    CHECK_THAT (peaks.config().scaleStepDb, WithinAbs (4.0, 1.0e-9));
+    CHECK (peaks.config().numberColour (-1.5) == staple::tokens::colour::meter1);
+    CHECK (reduction.config().kind == plugkit::ui::PeakMeter::Kind::reduction);
+    CHECK (reduction.config().showsNumber);
+    CHECK (peaks.getY() >= slab.getBottom());
+    CHECK (reduction.getY() >= peaks.getBottom());
+    CHECK (meterSwitch.getRight() <= peaks.getX());
+    CHECK (reduction.getBottom() <= body.getHeight());
+
+    // Loudness swaps them for the Loudness Panel lying down, its Target chip and Match its own.
+    click (meterSwitch.segment (1));
+    host.settle();
+    CHECK (body.compactShowsLoudness());
+    CHECK_FALSE (peaks.isVisible());
+    auto& lying = body.compactLoudnessMeter();
+    CHECK (lying.isShowing());
+    CHECK (lying.getBottom() <= body.getHeight());
+    CHECK (body.compactTargetChip().isShowing());
+    CHECK (body.compactTargetChip().getButtonText() == minus + "14 (Strm)");
+    CHECK (body.compactMatchButton().isShowing());
+    body.compactTargetChip().pick (static_cast<int> (limiter1::Target::podcast));
+    host.settle();
+    CHECK (host.processor.heldSettings().target == limiter1::Target::podcast);
+
+    // Nothing overlaps: the body's visible children, pairwise, except what lies over its own parent's parts.
+    std::vector<juce::Component*> parts { &body.compactGainControl(), &groups, &body.compactCeilingControl(), &meterSwitch, &lying };
+    for (size_t i = 0; i < parts.size(); ++i)
+        for (size_t j = i + 1; j < parts.size(); ++j)
+        {
+            CAPTURE (i, j);
+            CHECK_FALSE (parts[i]->getBounds().intersects (parts[j]->getBounds()));
+        }
 
     // With the tray open in the Full view, the Compact view still shows none of it.
     host.processor.setTrayOpen (true);
@@ -413,6 +491,7 @@ TEST_CASE ("The Compact view: Gain, Ceiling and Inflate as big knobs and the met
     CHECK (body.display().isShowing());
     CHECK (body.gainColumn().isShowing());
     CHECK (body.labelledKnob (ids::attackId).isShowing());
+    CHECK_FALSE (body.compactControls().groups().isVisible());
     CHECK (footerOf (host).viewSwitch().shownView() == plugkit::ui::Session::View::full);
     CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::window.defaultSize.x);
 }
