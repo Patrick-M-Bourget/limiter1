@@ -464,7 +464,7 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, the Gain fa
     CHECK (body.ditherSelector().getExplicitFocusOrder() < body.dcFilterSelector().getExplicitFocusOrder());
 }
 
-TEST_CASE ("The » beside Ceiling and Inflate slide out eq1's panel beside each knob, the slab widening to hold it")
+TEST_CASE ("The slide-out arrows beside Ceiling and Inflate slide out eq1's panel beside each knob, the slab widening to hold it")
 {
     Editor host;
     auto& body = bodyOf (host);
