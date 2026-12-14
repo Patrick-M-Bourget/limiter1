@@ -21,7 +21,7 @@ namespace
 
 const juce::Identifier versionProperty { "version" }, advancedProperty { "advanced" }, trayProperty { "tray" },
     loudnessProperty { "loudness" };
-const juce::String advancedOpenText { "open" }, advancedClosedText { "closed" }, shownText { "shown" }, hiddenText { "hidden" };
+const juce::String openText { "open" }, closedText { "closed" }, shownText { "shown" }, hiddenText { "hidden" };
 
 // Brings a saved state, or a Preset, from an older version up to stateVersion, one version at a time.
 void migrate (juce::ValueTree& state)
@@ -247,8 +247,7 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor()
 void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = sessionState.saved();
-    state.setProperty (advancedProperty, advancedOpen() ? advancedOpenText : advancedClosedText, nullptr);
-    state.setProperty (trayProperty, trayOpen() ? advancedOpenText : advancedClosedText, nullptr);
+    state.setProperty (trayProperty, trayOpen() ? openText : closedText, nullptr);
     state.setProperty (loudnessProperty, loudnessShown() ? shownText : hiddenText, nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
@@ -259,12 +258,11 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
     const auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
         return;
-    // A session saved without the editor's view, or by a host that dropped it, opens with the advanced row and the tray
-    // closed and the loudness meter shown.
+    // A session saved without the editor's view, or by a host that dropped it, opens with the tray closed and the
+    // loudness meter shown. An older session's advanced row ("advanced") is gone with the row.
     sessionState.restore (juce::ValueTree::fromXml (*xml), [this] (juce::ValueTree& state) {
-        setAdvancedOpen (state.getProperty (advancedProperty).toString() == advancedOpenText);
         state.removeProperty (advancedProperty, nullptr);
-        setTrayOpen (state.getProperty (trayProperty).toString() == advancedOpenText);
+        setTrayOpen (state.getProperty (trayProperty).toString() == openText);
         state.removeProperty (trayProperty, nullptr);
         setLoudnessShown (state.getProperty (loudnessProperty).toString() != hiddenText);
         state.removeProperty (loudnessProperty, nullptr);

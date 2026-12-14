@@ -107,12 +107,8 @@ public:
     // and Attack or Release moved after a pick keeps its value until the next pick. Message thread.
     void chooseStyle (Style style);
 
-    // Whether the editor's advanced row is open: the editor's view, saved with the session, in no Preset, A/B side or
-    // undo step. Any thread.
-    bool advancedOpen() const { return advanced.load(); }
-    void setAdvancedOpen (bool open) { advanced.store (open); }
-    // Whether the Full view's tray (Ceiling, Inflate and their panels, opened by the Limiter pill at the Gain fader's
-    // foot) is open: the editor's view too, saved with the session the same way. Any thread.
+    // Whether the Full view's Advanced tray (at the display's bottom-left) is open: the editor's view, saved with the
+    // session, in no Preset, A/B side or undo step. Any thread.
     bool trayOpen() const { return tray.load(); }
     void setTrayOpen (bool open) { tray.store (open); }
 
@@ -165,7 +161,7 @@ private:
     plugkit::loudness::Reading shownLoudness;
     std::atomic<double> loudestShortTerm { plugkit::loudness::silence };
     std::atomic<bool> loudestRestartAsked { false };
-    std::atomic<bool> advanced { false }, tray { false }, loudnessColumn { true };
+    std::atomic<bool> tray { false }, loudnessColumn { true };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

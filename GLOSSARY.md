@@ -12,4 +12,4 @@ limiter1's own terms. The terms it shares with every plugin on plugkit (Engine, 
 - **Ceiling**: the highest peak out, -12 to 0 dB: in dBTP with True Peak on, dBFS with it off. The Ceiling Line on the graph drags it.
 - **Target**: a loudness to aim for (Streaming -14, Apple Music -16, Podcast -16, Broadcast -23, Loud master -9 LUFS) or Off. The top bar reads the Integrated loudness against it.
 - **Match**: sets Gain so the Integrated loudness meets the Target, as one undo step.
-- **Advanced open**: whether the advanced row shows. It is kept with the session, in no Preset, A/B side or undo step.
+- **Advanced tray**: the Full view's tray at the display's bottom-left (plugkit's Display Tray): closed, a « tab; open, a floating card with the controls you tune now and then in captioned groups (Timing, Channel Linking, Inflate, Clip) and » to close it. Whether it is open is kept with the session, in no Preset, A/B side or undo step.

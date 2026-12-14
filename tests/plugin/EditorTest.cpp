@@ -86,17 +86,17 @@ TEST_CASE ("Every main control's name is under it, and what it does shows in the
     auto& strip = editor.helpStrip();
     CHECK (strip.isVisible());
     CHECK (strip.getY() > editor.footer().getBottom());
-    // Gain's fader at the graph's edge, under its column's name; Ceiling's knob in the tray the Limiter pill opens.
+    // Gain's fader at the graph's edge, under its column's name; Lookahead's knob in the Advanced tray.
     auto& gain = editor.body().gainColumn().fader();
     CHECK (gain.isShowing());
     CHECK (staple::helpAt (&gain).text == "How much louder");
     CHECK (staple::helpAt (&gain).title == "Gain");
     editor.body().showTray (true, false);
     host.settle();
-    auto& ceiling = host.showing<staple::Knob> ("Ceiling");
-    CHECK (staple::helpAt (&ceiling).text == "Highest peak out");
-    strip.showHelpOf (&ceiling);
-    CHECK (strip.shown().text == "Highest peak out");
+    auto& lookahead = host.showing<staple::Knob> ("Lookahead");
+    CHECK (staple::helpAt (&lookahead).text == "How far ahead it sees a peak coming");
+    strip.showHelpOf (&lookahead);
+    CHECK (strip.shown().text == "How far ahead it sees a peak coming");
 }
 
 TEST_CASE ("The footer starts with Global Bypass, Bypassed beside it while on")
