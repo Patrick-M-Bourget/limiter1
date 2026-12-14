@@ -1,5 +1,7 @@
 #include "Parameters.h"
 
+#include "plugkit/ui/ParameterTable.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -10,47 +12,9 @@ namespace limiter1::parameters
 namespace
 {
 
-juce::NormalisableRange<float> linearRange (ParameterRange range) { return { static_cast<float> (range.low), static_cast<float> (range.high) }; }
-
-// Even in log space, as times are heard: each doubling takes the same travel. The maths runs in double, so a value set
-// by the host survives save and reload exactly.
-juce::NormalisableRange<float> logRange (ParameterRange range)
-{
-    return { static_cast<float> (range.low),
-             static_cast<float> (range.high),
-             [] (float start, float end, float normalised) {
-                 return static_cast<float> (start * std::pow (double { end } / start, double { normalised }));
-             },
-             [] (float start, float end, float value) {
-                 return static_cast<float> (std::log (double { value } / start) / std::log (double { end } / start));
-             },
-             [] (float, float, float value) { return value; } };
-}
-
-// Attack, from 0 ms: even in the square root of the time, so the short attacks a limiter uses get most of the travel.
-juce::NormalisableRange<float> squareRootRange (ParameterRange range)
-{
-    return { static_cast<float> (range.low),
-             static_cast<float> (range.high),
-             [] (float start, float end, float normalised) {
-                 const double root = std::sqrt (double { start }) + normalised * (std::sqrt (double { end }) - std::sqrt (double { start }));
-                 return static_cast<float> (root * root);
-             },
-             [] (float start, float end, float value) {
-                 return static_cast<float> ((std::sqrt (double { value }) - std::sqrt (double { start }))
-                                            / (std::sqrt (double { end }) - std::sqrt (double { start })));
-             },
-             [] (float, float, float value) { return value; } };
-}
-
-// Fixed-precision text, so value -> text -> value -> text round-trips.
-juce::AudioParameterFloatAttributes withText (int decimals, const juce::String& label)
-{
-    return juce::AudioParameterFloatAttributes()
-        .withLabel (label)
-        .withStringFromValueFunction ([decimals] (float value, int) { return juce::String (value, decimals); })
-        .withValueFromStringFunction ([] (const juce::String& text) { return text.getFloatValue(); });
-}
+namespace table = plugkit::ui::parameterTable;
+using table::fixedText;
+using table::linear;
 
 // Clip's text: dB with one decimal, or "Off" at 0.
 juce::AudioParameterFloatAttributes clipText()
@@ -63,33 +27,14 @@ juce::AudioParameterFloatAttributes clipText()
         });
 }
 
-std::unique_ptr<juce::AudioParameterFloat> floatParameter (const char* id,
-                                                           const juce::String& name,
-                                                           juce::NormalisableRange<float> range,
-                                                           double defaultValue,
-                                                           juce::AudioParameterFloatAttributes attributes)
-{
-    return std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name, std::move (range), static_cast<float> (defaultValue), std::move (attributes));
-}
-
-std::unique_ptr<juce::AudioParameterBool> onOff (const char* id, const juce::String& name, bool defaultValue, bool automatable = true)
-{
-    return std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 1 }, name, defaultValue, juce::AudioParameterBoolAttributes().withAutomatable (automatable));
-}
-
+// The names of choices, in their order, which sessions save by index.
 template <typename Choice, std::size_t count>
-std::unique_ptr<juce::AudioParameterChoice> choiceParameter (const char* id,
-                                                             const juce::String& name,
-                                                             const std::array<Choice, count>& choices,
-                                                             const char* (*nameOf) (Choice),
-                                                             Choice defaultValue,
-                                                             bool automatable = true)
+juce::StringArray namesOf (const std::array<Choice, count>& choices, const char* (*nameOf) (Choice))
 {
     juce::StringArray names;
     for (const auto choice : choices)
         names.add (nameOf (choice));
-    return std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, name, names, static_cast<int> (defaultValue),
-                                                         juce::AudioParameterChoiceAttributes().withAutomatable (automatable));
+    return names;
 }
 
 constexpr std::array styles { Style::transparent, Style::punchy, Style::dynamic, Style::loud, Style::safe };
@@ -162,28 +107,34 @@ const char* noiseShapingName (NoiseShaping shaping)
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     namespace ranges = parameterRanges;
+    using table::Bool;
+    using table::Choice;
+    using table::Float;
     const Settings defaults;
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
-    layout.add (floatParameter (gainId, "Gain", linearRange (ranges::gain), defaults.gainDb, withText (1, "dB")),
-                floatParameter (ceilingId, "Ceiling", linearRange (ranges::ceiling), defaults.ceilingDb, withText (2, "dB")),
-                choiceParameter (styleId, "Style", styles, styleName, defaults.style),
-                choiceParameter (targetId, "Target", targetChoices, targetName, defaults.target),
-                floatParameter (attackId, "Attack", squareRootRange (ranges::attack), defaults.attackMs, withText (2, "ms")),
-                floatParameter (releaseId, "Release", logRange (ranges::release), defaults.releaseMs, withText (1, "ms")),
-                onOff (autoReleaseId, "Auto Release", defaults.autoRelease),
-                floatParameter (transientLinkId, "Transient Link", linearRange (ranges::link), defaults.transientLinkPercent, withText (1, "%")),
-                floatParameter (releaseLinkId, "Release Link", linearRange (ranges::link), defaults.releaseLinkPercent, withText (1, "%")),
-                onOff (truePeakId, "True Peak", defaults.truePeak, false),
-                choiceParameter (oversamplingId, "Oversampling", oversamplings, oversamplingName, defaults.oversampling, false),
-                floatParameter (lookaheadId, "Lookahead", linearRange (ranges::lookahead), defaults.lookaheadMs, withText (2, "ms").withAutomatable (false)),
-                floatParameter (inflateEffectId, "Inflate Effect", linearRange (ranges::inflateEffect), defaults.inflateEffectPercent, withText (1, "%")),
-                floatParameter (inflateCurveId, "Inflate Curve", linearRange (ranges::inflateCurve), defaults.inflateCurve, withText (1, {})),
-                floatParameter (clipId, "Clip", linearRange (ranges::clip), defaults.clipDb, clipText()),
-                choiceParameter (ditherId, "Dither", depths, ditherName, defaults.dither),
-                choiceParameter (noiseShapingId, "Noise Shaping", shapings, noiseShapingName, defaults.noiseShaping),
-                onOff (dcFilterId, "DC Filter", defaults.dcFilter));
+    table::addTo (layout, {
+        Float { gainId, "Gain", linear (ranges::gain), defaults.gainDb, fixedText (1, "dB") },
+        Float { ceilingId, "Ceiling", linear (ranges::ceiling), defaults.ceilingDb, fixedText (2, "dB") },
+        Choice { styleId, "Style", namesOf (styles, styleName), static_cast<int> (defaults.style) },
+        Choice { targetId, "Target", namesOf (targetChoices, targetName), static_cast<int> (defaults.target) },
+        // Attack from 0 ms: even in the square root of the time, so the short attacks a limiter uses get most of the travel.
+        Float { attackId, "Attack", table::squareRoot (ranges::attack), defaults.attackMs, fixedText (2, "ms") },
+        Float { releaseId, "Release", table::logarithmic (ranges::release), defaults.releaseMs, fixedText (1, "ms") },
+        Bool { autoReleaseId, "Auto Release", defaults.autoRelease },
+        Float { transientLinkId, "Transient Link", linear (ranges::link), defaults.transientLinkPercent, fixedText (1, "%") },
+        Float { releaseLinkId, "Release Link", linear (ranges::link), defaults.releaseLinkPercent, fixedText (1, "%") },
+        Bool { truePeakId, "True Peak", defaults.truePeak, false },
+        Choice { oversamplingId, "Oversampling", namesOf (oversamplings, oversamplingName), static_cast<int> (defaults.oversampling), false },
+        Float { lookaheadId, "Lookahead", linear (ranges::lookahead), defaults.lookaheadMs, fixedText (2, "ms").withAutomatable (false) },
+        Float { inflateEffectId, "Inflate Effect", linear (ranges::inflateEffect), defaults.inflateEffectPercent, fixedText (1, "%") },
+        Float { inflateCurveId, "Inflate Curve", linear (ranges::inflateCurve), defaults.inflateCurve, fixedText (1, {}) },
+        Float { clipId, "Clip", linear (ranges::clip), defaults.clipDb, clipText() },
+        Choice { ditherId, "Dither", namesOf (depths, ditherName), static_cast<int> (defaults.dither) },
+        Choice { noiseShapingId, "Noise Shaping", namesOf (shapings, noiseShapingName), static_cast<int> (defaults.noiseShaping) },
+        Bool { dcFilterId, "DC Filter", defaults.dcFilter },
+    });
     plugkit::ui::addOutputParameters (layout, plugkit::ui::OutputParameterIds::withoutAutoGain());
-    layout.add (onOff (globalBypassId, "Global Bypass", false));
+    table::addTo (layout, { Bool { globalBypassId, "Global Bypass", false } });
     return layout;
 }
 
