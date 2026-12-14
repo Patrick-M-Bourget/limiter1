@@ -11,7 +11,9 @@
 
 #include "plugkit/ui/staple/Help.h"
 
+#include "plugkit/ui/ViewSwitch.h"
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
@@ -88,8 +90,9 @@ void reopen (Editor& host)
 
 void openAdvanced (Editor& host)
 {
+    // The footer has no Advanced now (the bottom bar holds only set-once options); the tray replaces the row (#7).
     if (! bodyOf (host).isExpanded())
-        click (footerOf (host).advancedToggle());
+        bodyOf (host).setExpanded (true);
     host.settle();
     REQUIRE (bodyOf (host).isExpanded());
 }
@@ -210,7 +213,7 @@ TEST_CASE ("The Compact view: Gain, Ceiling and Inflate as big knobs and the met
     CHECK_FALSE (body.gainColumn().isVisible());
     CHECK_FALSE (body.ceilingControl().isVisible());
     CHECK_FALSE (body.ceilingOpener().isVisible());
-    CHECK_FALSE (footerOf (host).advancedToggle().isVisible());
+    CHECK (footerOf (host).viewSwitch().shownView() == plugkit::ui::Session::View::compact);
     for (auto* hero : { &body.compactGainControl(), &body.compactCeilingControl(), &body.compactInflateControl() })
     {
         CHECK (hero->isShowing());
@@ -239,7 +242,7 @@ TEST_CASE ("The Compact view: Gain, Ceiling and Inflate as big knobs and the met
     host.settleUntil ([&] { return ! bodyOf (host).isCompact(); });
     CHECK (body.display().isShowing());
     CHECK (body.gainColumn().isShowing());
-    CHECK (footerOf (host).advancedToggle().isShowing());
+    CHECK (footerOf (host).viewSwitch().shownView() == plugkit::ui::Session::View::full);
     CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::window.defaultSize.x);
 }
 
@@ -251,26 +254,168 @@ TEST_CASE ("The Gain Reduction and Output meters read as the number above their 
     CHECK (body.outputMeter().showsNumberAbove());
 }
 
-TEST_CASE ("The footer, left to right: Global Bypass, Style, Target, then Advanced, the Output readout and UI Scale")
+TEST_CASE ("The bottom bar, left to right: Global Bypass, Style, then the Quality readout, the Output readout, Full | Compact and UI Scale, in both views, none overlapping or clipped at the narrowest")
 {
     Editor host;
     auto& footer = footerOf (host);
+    const std::vector<juce::Component*> order { &footer.globalBypass(),  &footer.styleSelector(), &footer.qualityReadout(),
+                                                &footer.outputReadout(), &footer.viewSwitch(),    &footer.uiScaleMenu() };
+    CHECK (footer.items() == order);
+    const auto compact = GENERATE (false, true);
+    CAPTURE (compact);
+    host.processor.session().setView (compact ? plugkit::ui::Session::View::compact : plugkit::ui::Session::View::full);
+    host.settleUntil ([&] { return bodyOf (host).isCompact() == compact; });
+    // At its narrowest, the Compact view's 960 px or the Full view's minimum, at the Quality readout's longest text and
+    // with "Bypassed" showing beside the power button.
+    const auto& window = compact ? limiter1::PluginProcessor::compactWindow : limiter1::PluginProcessor::window;
+    editorOf (host).setSize (window.minimum.x, window.minimum.y);
+    host.set (ids::ditherId, static_cast<float> (limiter1::DitherDepth::bits24));
+    host.set (ids::globalBypassId, 1.0f);
+    host.settleUntil ([&] { return footer.globalBypass().isBypassedLabelShown() && footer.qualityReadout().getButtonText().contains ("24 bit"); });
     host.settle();
-    const std::vector<juce::Component*> order { &footer.globalBypass(), &footer.styleSelector(), &footer.targetSelector(),
-                                                &footer.advancedToggle(), &footer.outputReadout(), &footer.uiScaleMenu() };
-    for (size_t i = 0; i + 1 < order.size(); ++i)
+    for (size_t i = 0; i < order.size(); ++i)
     {
-        CAPTURE (i);
+        CAPTURE (i, order[i]->getTitle());
         CHECK (order[i]->isShowing());
-        CHECK (order[i]->getRight() <= order[i + 1]->getX());
-        CHECK (order[i]->getExplicitFocusOrder() < order[i + 1]->getExplicitFocusOrder());
+        CHECK (footer.getLocalBounds().contains (order[i]->getBounds()));
+        if (i + 1 < order.size())
+        {
+            CHECK (order[i]->getRight() + staple::tokens::footer::gap <= order[i + 1]->getX());
+            CHECK (order[i]->getExplicitFocusOrder() < order[i + 1]->getExplicitFocusOrder());
+        }
     }
+    CHECK (footer.styleSelector().getWidth() == footer.styleSelector().getIdealWidth());
+    CHECK_FALSE (footer.qualityReadout().isShrunk());
+    CHECK (footer.outputReadout().getWidth() >= footer.outputReadout().getIdealWidth());
+    CHECK (footer.viewSwitch().getWidth() == footer.viewSwitch().idealWidth());
+
     CHECK (footer.styleSelector().getLabel() == "Style");
     CHECK (footer.styleSelector().chip().getButtonText() == "Transparent");
-    CHECK (footer.targetSelector().getLabel() == "Target");
-    CHECK (footer.targetSelector().chip().getButtonText() == "Streaming " + minus + "14");
-    CHECK (limiter1::Footer::targetText (limiter1::Target::loudMaster) == "Loud master " + minus + "9");
-    CHECK (limiter1::Footer::targetText (limiter1::Target::off) == "Off");
+    CHECK (footer.qualityReadout().getTitle() == "Quality");
+}
+
+TEST_CASE ("The Quality readout reads True Peak, the Oversampling, Dither and the DC Filter as they play")
+{
+    limiter1::Settings settings;
+    CHECK (limiter1::qualityText (settings) == juce::String::fromUTF8 ("TP \xc2\xb7 4x \xc2\xb7 DC"));
+    settings.truePeak = false;
+    settings.oversampling = limiter1::Oversampling::x1;
+    settings.dither = limiter1::DitherDepth::bits16;
+    settings.dcFilter = false;
+    CHECK (limiter1::qualityText (settings) == juce::String::fromUTF8 ("No OS \xc2\xb7 16 bit"));
+
+    Editor host;
+    auto& readout = footerOf (host).qualityReadout();
+    host.set (ids::oversamplingId, static_cast<float> (limiter1::Oversampling::x8));
+    host.settleUntil ([&] { return readout.getButtonText().contains ("8x"); });
+    CHECK (readout.getButtonText() == juce::String::fromUTF8 ("TP \xc2\xb7 8x \xc2\xb7 DC"));
+}
+
+TEST_CASE ("The Quality readout opens the Quality popover: True Peak, Oversampling, Dither and DC Filter, top to bottom, each writing its host parameter as one undo step")
+{
+    Editor host;
+    auto& footer = footerOf (host);
+    auto& popover = footer.qualityPopover();
+    CHECK_FALSE (popover.isOpen());
+    click (footer.qualityReadout());
+    host.settle();
+    REQUIRE (popover.isOpen());
+    CHECK (footer.qualityReadout().isOpen());
+    const std::vector<juce::Component*> rows { &popover.truePeakButton(), &popover.oversamplingSelector(), &popover.ditherSelector(),
+                                               &popover.dcFilterButton() };
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        CAPTURE (i);
+        CHECK (rows[i]->isShowing());
+        CHECK (popover.getCardBounds().contains (rows[i]->getBounds()));
+        if (i + 1 < rows.size())
+        {
+            CHECK (rows[i]->getBottom() <= rows[i + 1]->getY());
+            CHECK (rows[i]->getExplicitFocusOrder() < rows[i + 1]->getExplicitFocusOrder());
+        }
+    }
+    CHECK (popover.truePeakButton().getTitle() == "True Peak");
+    CHECK (popover.truePeakButton().getToggleState());
+    CHECK (popover.oversamplingSelector().getLabel() == "Oversampling");
+    CHECK (popover.oversamplingSelector().chip().getButtonText() == "4x");
+    CHECK (popover.ditherSelector().getLabel() == "Dither");
+    CHECK (popover.ditherSelector().chip().getButtonText() == "Off");
+    CHECK (popover.dcFilterButton().getTitle() == "DC Filter");
+    CHECK (popover.dcFilterButton().getToggleState());
+
+    auto& history = host.processor.session().editHistory();
+    const int steps = history.undoSteps();
+    click (popover.truePeakButton());
+    CHECK (host.value (ids::truePeakId) == 0.0f);
+    click (popover.dcFilterButton());
+    CHECK (host.value (ids::dcFilterId) == 0.0f);
+    popover.oversamplingSelector().chip().pick (static_cast<int> (limiter1::Oversampling::x8));
+    CHECK (host.value (ids::oversamplingId) == static_cast<float> (limiter1::Oversampling::x8));
+    CHECK (history.undoSteps() == steps + 3);
+    host.set (ids::truePeakId, 1.0f);
+    host.settleUntil ([&] { return popover.truePeakButton().getToggleState(); });
+    CHECK (popover.truePeakButton().getToggleState());
+}
+
+TEST_CASE ("Dither is one dropdown that sets Noise Shaping with it, as one undo step, read as 16 bit (Light)")
+{
+    Editor host;
+    auto& chip = footerOf (host).qualityPopover().ditherSelector().chip();
+    auto& history = host.processor.session().editHistory();
+    // Off, then each depth with each Noise Shaping, in that order.
+    juce::StringArray items;
+    const auto menu = chip.menu();
+    for (juce::PopupMenu::MenuItemIterator item (menu); item.next();)
+        items.add (item.getItem().text);
+    CHECK (items == juce::StringArray { "Off", "16 bit (Flat)", "16 bit (Light)", "16 bit (Strong)", "24 bit (Flat)", "24 bit (Light)", "24 bit (Strong)" });
+    // The box is as wide as its widest text.
+    CHECK (chip.widestIdealWidth() >= chip.widestIdealWidth (juce::StringArray { "16 bit (Strong)", "24 bit (Strong)", "16 bit (Light)", "24 bit (Light)" }));
+
+    const int steps = history.undoSteps();
+    chip.pick (limiter1::QualityPopover::ditherCode (limiter1::DitherDepth::bits16, limiter1::NoiseShaping::strong));
+    CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::bits16));
+    CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
+    CHECK (history.undoSteps() == steps + 1);
+    host.settleUntil ([&] { return chip.getButtonText() == "16 bit (Strong)"; });
+    CHECK (chip.getButtonText() == "16 bit (Strong)");
+
+    // Off keeps the Noise Shaping for next time.
+    chip.pick (0);
+    CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::off));
+    CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
+
+    REQUIRE (history.canUndo());
+    history.undo();
+    history.undo();
+    CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::off));
+    CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::light));
+
+    // The host's values, as set apart, read back as one choice.
+    host.set (ids::ditherId, static_cast<float> (limiter1::DitherDepth::bits24));
+    host.set (ids::noiseShapingId, static_cast<float> (limiter1::NoiseShaping::flat));
+    host.settleUntil ([&] { return chip.getButtonText() == "24 bit (Flat)"; });
+    CHECK (chip.getButtonText() == "24 bit (Flat)");
+}
+
+TEST_CASE ("The bar's Full | Compact switch and the UI Scale menu's View section switch the view, and each follows the other")
+{
+    Editor host;
+    auto& footer = footerOf (host);
+    auto& session = host.processor.session();
+    click (footer.viewSwitch().switcher().segment (1));
+    host.settleUntil ([&] { return bodyOf (host).isCompact(); });
+    CHECK (session.view() == plugkit::ui::Session::View::compact);
+    CHECK (bodyOf (host).isCompact());
+    CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::compactWindow.defaultSize.x);
+    CHECK (editorOf (host).getHeight() == limiter1::PluginProcessor::compactWindow.defaultSize.y);
+
+    // The menu's View section, as its pick does.
+    session.setView (plugkit::ui::Session::View::full);
+    footer.uiScaleMenu().onPicked (100);
+    host.settleUntil ([&] { return footer.viewSwitch().shownView() == plugkit::ui::Session::View::full; });
+    CHECK (footer.viewSwitch().shownView() == plugkit::ui::Session::View::full);
+    CHECK_FALSE (bodyOf (host).isCompact());
+    CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::window.defaultSize.x);
 }
 
 TEST_CASE ("Picking a Style in the footer sets its own Attack and Release with it, as one undo step; the host's Style moves neither")
@@ -298,20 +443,18 @@ TEST_CASE ("Picking a Style in the footer sets its own Attack and Release with i
     CHECK_THAT (host.value (ids::releaseId), WithinAbs (700.0, 1.0e-1));
 }
 
-TEST_CASE ("The footer's Advanced opens the advanced row in four groups, kept with the session but in no undo step")
+TEST_CASE ("The advanced row opens in four groups, kept with the session but in no undo step")
 {
     Editor host;
     auto& body = bodyOf (host);
     const int steps = host.processor.session().editHistory().undoSteps();
     const int closedHeight = body.controlSlab().getHeight();
     openAdvanced (host);
-    CHECK (footerOf (host).advancedToggle().isOpen());
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
     CHECK (body.controlSlab().getHeight() > closedHeight);
     // The slab spans the body, and the graph ends where its bell starts.
     CHECK (body.controlSlab().getWidth() == body.getWidth());
     CHECK (body.display().getBottom() == body.controlSlab().getY() + body.controlSlab().bellHeight());
-    // The Advanced toggle stays where it was.
     for (const auto* id : { ids::inflateCurveId, ids::clipId, ids::attackId, ids::releaseId, ids::transientLinkId,
                             ids::releaseLinkId, ids::lookaheadId })
     {
@@ -350,14 +493,12 @@ TEST_CASE ("The footer's Advanced opens the advanced row in four groups, kept wi
     const auto state = savedSession (host.processor);
     reopen (host);
     CHECK (bodyOf (host).isExpanded());
-    CHECK (footerOf (host).advancedToggle().isOpen());
-    click (footerOf (host).advancedToggle());
+    bodyOf (host).setExpanded (false);
     host.settle();
     CHECK_FALSE (bodyOf (host).isExpanded());
     host.processor.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
-    host.settleUntil ([&] { return footerOf (host).advancedToggle().isOpen(); });
+    host.settleUntil ([&] { return bodyOf (host).isExpanded(); });
     CHECK (bodyOf (host).isExpanded());
-    CHECK (footerOf (host).advancedToggle().isOpen());
 }
 
 TEST_CASE ("Noise Shaping is greyed while Dither is off")
@@ -526,7 +667,7 @@ TEST_CASE ("Snapshots: the Full view with the tray closed and open, its panels, 
     host.settleAnimations();
     playBeat (host, 1.04);
     writeShot (host, "limiter1-advanced");
-    click (footerOf (host).advancedToggle());
+    bodyOf (host).setExpanded (false);
     click (bodyOf (host).display().deltaButton());
     host.settleAnimations();
     playBeat (host, 2.04);

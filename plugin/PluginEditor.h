@@ -2,29 +2,34 @@
 
 #include "Body.h"
 #include "PluginProcessor.h"
+#include "QualityPopover.h"
+#include "plugkit/ui/FooterReadout.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/EditorTick.h"
-#include "plugkit/ui/FooterAdvanced.h"
 #include "plugkit/ui/FooterBypass.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/LevelHistory.h"
 #include "plugkit/ui/OutputPopover.h"
 #include "plugkit/ui/OutputReadout.h"
 #include "plugkit/ui/UiScaleMenu.h"
+#include "plugkit/ui/ViewSwitch.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <memory>
+#include <vector>
 
 namespace limiter1
 {
 
-// The footer along the editor's bottom, laid out with staple::tokens::footer as every plugin's is: Global Bypass at the
-// far left, then the Style and Target dropdowns ("Style: Transparent", "Target: Streaming −14"), as every plugin's mode
-// and type choices are; at the right the Advanced toggle, which opens the body's advanced row, the Output readout,
-// draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output Gain, Pan Mode, Output
-// Pan and Phase Invert), and the UI Scale menu. A Style picked here sets its own Attack and Release with it, as one undo
-// step (PluginProcessor::chooseStyle). It reads the processor on the editor's tick.
+// The footer along the editor's bottom, laid out with staple::tokens::footer as every plugin's is, holding only the
+// set-once options: Global Bypass at the far left, as in every plugin, then the Style dropdown; at the right the Quality
+// readout, which opens the Quality popover (True Peak Limiting, Oversampling, Dither with its Noise Shaping, DC Filter),
+// the Output readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output
+// Gain, Pan Mode, Output Pan and Phase Invert), plugkit's Full | Compact switch and the UI Scale menu. Tab goes left to
+// right. A Style picked here sets its own Attack and Release with it, as one undo step (PluginProcessor::chooseStyle).
+// Unity and Delta stay on the display's top bar (Pat, Dec 14: the spec's ten items need about 1350 px, and the
+// Compact view is 960). It reads the processor on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
 public:
@@ -34,25 +39,28 @@ public:
 
     plugkit::ui::FooterBypass& globalBypass() { return bypass; }
     plugkit::ui::FooterSelector& styleSelector() { return style; }
-    plugkit::ui::FooterSelector& targetSelector() { return target; }
-    plugkit::ui::FooterAdvanced& advancedToggle() { return advanced; }
+    plugkit::ui::FooterReadout& qualityReadout() { return quality; }
+    QualityPopover& qualityPopover() { return qualityCard; }
     plugkit::ui::OutputReadout& outputReadout() { return output; }
     plugkit::ui::OutputPopover& outputPopover() { return popover; }
+    plugkit::ui::ViewSwitch& viewSwitch() { return views; }
     plugkit::ui::UiScaleMenu& uiScaleMenu() { return uiScale; }
 
-    // A Target as its selector reads it: its name and its loudness ("Streaming −14"), or "Off".
-    static juce::String targetText (Target target);
+    // The footer's pieces, left to right, which is Tab's order too.
+    std::vector<juce::Component*> items();
 
 private:
     void tick (double seconds) override;
 
     PluginProcessor& processor;
     plugkit::ui::FooterBypass bypass;
-    plugkit::ui::FooterSelector style, target;
-    plugkit::ui::FooterAdvanced advanced;
+    plugkit::ui::FooterSelector style;
+    plugkit::ui::FooterReadout quality { "Quality", "Quality", "True Peak, Oversampling, Dither and DC Filter. Click to change them." };
+    QualityPopover qualityCard;
     plugkit::ui::OutputReadout output;
     std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
     plugkit::ui::OutputPopover popover;
+    plugkit::ui::ViewSwitch views;
     plugkit::ui::UiScaleMenu uiScale;
 };
 
