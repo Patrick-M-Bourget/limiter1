@@ -467,6 +467,10 @@ TEST_CASE ("The Compact view: Gain and Ceiling as big knobs either side of the t
     CHECK (body.compactTargetChip().isShowing());
     CHECK (body.compactTargetChip().getButtonText() == minus + "14 (Strm)");
     CHECK (body.compactMatchButton().isShowing());
+    // None of its chips cut short (plugkit PR 322).
+    CHECK (body.compactTargetChip().getWidth() >= body.compactTargetChip().getIdealWidth());
+    CHECK (lying.readingChip().getWidth() >= lying.readingChip().getIdealWidth());
+    CHECK (lying.scaleChip().getWidth() >= lying.scaleChip().getIdealWidth());
     body.compactTargetChip().pick (static_cast<int> (limiter1::Target::podcast));
     host.settle();
     CHECK (host.processor.heldSettings().target == limiter1::Target::podcast);
@@ -961,34 +965,50 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, the Gain fa
     CHECK (order (body.loudnessMeter()) < order (body.loudnessToggle()));
 }
 
-TEST_CASE ("Snapshots: the Full view with the tray closed, open and open at the narrowest, and Delta, then the Compact view, limiting a beat")
+TEST_CASE ("Snapshots: the Full view with the tray closed, open, open at the narrowest, without the Loudness Panel and in Delta, then the Compact view with each of its meters, limiting a beat")
 {
+    // Named as eq1's are, for a look beside them: LIMITER1_SCREENS=<dir> writes them there.
     Editor host;
+    auto& body = bodyOf (host);
     // Just after a kick, so the shot has the Gain Reduction it takes.
     host.set (ids::gainId, 9.0f);
     playBeat (host, 5.54);
-    writeShot (host, "limiter1");
-    CHECK (bodyOf (host).display().stateText() != "Clear");
-    bodyOf (host).showTray (true, false);
+    writeShot (host, "full");
+    CHECK (body.display().stateText() != "Clear");
+    body.showTray (true, false);
     playBeat (host, 1.04);
-    writeShot (host, "limiter1-tray");
+    writeShot (host, "full-tray-open");
     {
         // At the window's narrowest, the tray's cells narrowed to fit.
         const auto& window = limiter1::PluginProcessor::window;
         editorOf (host).setSize (window.minimum.x, window.minimum.y);
         playBeat (host, 1.04);
-        writeShot (host, "limiter1-tray-narrow");
+        writeShot (host, "full-tray-narrow");
         editorOf (host).setSize (window.defaultSize.x, window.defaultSize.y);
     }
-    bodyOf (host).showTray (false, false);
-    click (bodyOf (host).display().deltaButton());
+    body.showTray (false, false);
+    // The Loudness toggle off gives the graph the panel's room.
+    click (body.loudnessToggle());
+    host.settle();
+    CHECK_FALSE (host.processor.loudnessShown());
+    playBeat (host, 1.04);
+    writeShot (host, "full-no-loudness");
+    click (body.loudnessToggle());
+    host.settle();
+    CHECK (host.processor.loudnessShown());
+    click (body.display().deltaButton());
     host.settleAnimations();
     playBeat (host, 2.04);
-    writeShot (host, "limiter1-delta");
+    writeShot (host, "full-delta");
     CHECK (host.processor.deltaOn());
-    click (bodyOf (host).display().deltaButton());
+    click (body.display().deltaButton());
     host.processor.session().setView (plugkit::ui::Session::View::compact);
-    host.settleUntil ([&] { return bodyOf (host).isCompact(); });
+    host.settleUntil ([&] { return body.isCompact(); });
     playBeat (host, 1.04);
-    writeShot (host, "limiter1-compact");
+    writeShot (host, "compact");
+    click (body.compactMeterSwitch().segment (1));
+    host.settle();
+    CHECK (body.compactShowsLoudness());
+    playBeat (host, 1.04);
+    writeShot (host, "compact-loudness");
 }

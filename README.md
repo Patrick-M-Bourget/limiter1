@@ -28,6 +28,10 @@ On macOS or Windows (Git Bash), from this folder, with a plugkit checkout at `$P
 
 The first build fetches JUCE and plugkit into `.deps/`. From then on the git hooks, which `core.hooksPath` points at `.deps/plugkit-src/.githooks`, build and test before each commit. CI (`.github/workflows/ci.yml`) runs the same stages on every push and pull request.
 
+### Snapshots
+
+`"$PLUGKIT/scripts/check.sh" screens`, or `LIMITER1_SCREENS=<dir> ./build/tests/limiter1_plugin_tests "Snapshots*"`, writes the editor at its default size, limiting a beat, named as eq1's shots are: `full.png` (the tray closed), `full-tray-open.png`, `full-tray-narrow.png` (open at the narrowest window), `full-no-loudness.png` (the Loudness toggle off), `full-delta.png`, `compact.png` (the TP meters) and `compact-loudness.png` (the Loudness Panel lying down).
+
 ## Before the first release
 
 - Check the plugin and manufacturer codes, the bundle ID and the Preset extension: hosts and saved sessions keep them, so they are permanent once released.
