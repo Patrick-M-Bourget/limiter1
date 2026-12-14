@@ -38,8 +38,7 @@ Display::Display (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& hi
     // Unity: hear the limiting at the level that went in. Delta: hear only what it takes away.
     // What each does shows in the help strip under the footer (staple::setHelp).
     for (auto [pill, help] : { std::pair { &unity, "Hear it at the level it went in, to judge the sound, not the loudness" },
-                               std::pair { &delta, "Hear only what the limiter takes away" },
-                               std::pair { &match, "Sets Gain so the loudness meets the Target" } })
+                               std::pair { &delta, "Hear only what the limiter takes away" } })
     {
         pill->setCompact (std::nullopt);
         staple::setHelp (*pill, help, pill->getButtonText());
@@ -54,12 +53,11 @@ Display::Display (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& hi
         processor.setDelta (delta.getToggleState());
         peaks.setDelta (delta.getToggleState());
     };
-    match.onClick = [this] { processor.match(); };
 
     // Tab, as the eye goes: the top bar left to right, then the Ceiling Line.
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&unity), static_cast<juce::Component*> (&delta),
-                                static_cast<juce::Component*> (&match), static_cast<juce::Component*> (&ceiling) })
+                                static_cast<juce::Component*> (&ceiling) })
         c->setExplicitFocusOrder (++order);
     setGainReduction (0.0);
     tick (0.0);
@@ -94,26 +92,6 @@ void Display::tick (double)
     if (const bool mono = processor.getMainBusNumOutputChannels() == 1; peaks.mono() != mono)
         peaks.setMono (mono);
 
-    const auto settings = processor.heldSettings();
-    const bool targeted = settings.target != Target::off;
-    juce::String newLabel, newValue;
-    if (targeted)
-    {
-        const double target = infoOf (settings.target).lufs;
-        newLabel = juce::String::fromUTF8 ("Integrated \xc2\xb7 target ") + valueText::number (target);
-        newValue = valueText::lufs (processor.readLoudness().integrated);
-    }
-    if (match.isVisible() != targeted)
-    {
-        match.setVisible (targeted);
-        resized();
-    }
-    if (newLabel != label || newValue != value)
-    {
-        label = newLabel;
-        value = newValue;
-        repaint (topBar());
-    }
 }
 
 juce::Rectangle<int> Display::topBar() const
@@ -133,7 +111,6 @@ void Display::resized()
         pill->setBounds (x, bar.getY(), pill->idealWidth(), PillButton::compactHeight);
         x += pill->idealWidth() + pillGap;
     }
-    match.setBounds (bar.getRight() - match.idealWidth(), bar.getY(), match.idealWidth(), PillButton::compactHeight);
 
     // The graph fills the display, as eq1's and gate1's do, the top bar over it, with room for the Ceiling Line's pill at
     // the top.
@@ -154,18 +131,6 @@ void Display::paintOverChildren (juce::Graphics& g)
         g.setFont (staple::readoutValueFont());
         g.setColour (colour::text1);
         g.drawText (state, light.withTrimmedLeft (static_cast<float> (staple::stateLightWordInset)), juce::Justification::centredLeft, false);
-    }
-    if (label.isNotEmpty())
-    {
-        auto right = bar.withRight (static_cast<float> (match.getX() - pillGap * 2));
-        g.setFont (staple::readoutValueFont());
-        g.setColour (colour::text1);
-        const int valueWidth = staple::textWidth (staple::readoutValueFont(), value);
-        g.drawText (value, right.removeFromRight (static_cast<float> (valueWidth)), juce::Justification::centredRight, false);
-        right.removeFromRight (static_cast<float> (pillGap * 2));
-        g.setFont (staple::readoutLabelFont());
-        g.setColour (colour::text3);
-        g.drawText (label, right, juce::Justification::centredRight, false);
     }
 }
 

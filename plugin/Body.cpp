@@ -6,6 +6,8 @@
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
+#include <array>
+#include <limits>
 #include <tuple>
 #include <utility>
 
@@ -39,6 +41,41 @@ juce::String readingOf (const juce::String& id, double plain)
         return plain <= 0.0 ? juce::String ("Off") : valueText::signedDb (plain, { .plus = false });
     return valueText::time (plain);
 }
+constexpr std::array targetOrder { Target::streaming, Target::appleMusic, Target::podcast, Target::broadcast, Target::loudMaster, Target::off };
+
+// The level meters' scale: the Peak History Graph's 0 to -36 dB, with room under it.
+constexpr double meterLowDb = -48.0, meterHighDb = 0.0;
+
+plugkit::ui::PeakMeter::Config levelConfig (bool number, std::function<juce::Colour (double)> colour = {})
+{
+    plugkit::ui::PeakMeter::Config config;
+    config.lowDb = meterLowDb;
+    config.highDb = meterHighDb;
+    config.showsNumber = number;
+    config.barNames = { "Left", "Right" };
+    config.numberColour = std::move (colour);
+    return config;
+}
+
+plugkit::ui::PeakMeter::Config reductionConfig()
+{
+    plugkit::ui::PeakMeter::Config config;
+    config.kind = plugkit::ui::PeakMeter::Kind::reduction;
+    config.lowDb = -24.0;
+    config.barThickness = 10.0f;
+    return config;
+}
+
+staple::ChoiceChip::Config targetChipConfig()
+{
+    staple::ChoiceChip::Config config;
+    config.text = [] (int choice) { return Body::targetChipText (targetOrder[static_cast<size_t> (choice)]); };
+    config.item = [] (int choice) {
+        const auto t = targetOrder[static_cast<size_t> (choice)];
+        return t == Target::off ? juce::String ("Off") : juce::String (infoOf (t).name) + " " + Body::targetLufsText (t);
+    };
+    return config;
+}
 } // namespace
 
 Body::StackedCell::StackedCell (juce::Component& top, juce::Component& under, int underHeight)
@@ -62,9 +99,17 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
       picture (p, history),
-      gainReduction (history, &LevelRecord::gainReductionDb, "Gain Reduction"),
-      output (p),
-      loudness (p),
+      gainReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", reductionConfig()),
+      input (history, { &LevelRecord::leftInputDb, &LevelRecord::rightInputDb }, "Input", levelConfig (false)),
+      output (history, { &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb }, "Output",
+              // The held peak reads green while it stays under the Ceiling, as Pro-L 2's does.
+              levelConfig (true, [&p] (double heldDb) {
+                  if (heldDb <= p.heldSettings().ceilingDb + 0.05)
+                      return staple::tokens::colour::meter1;
+                  return heldDb > 0.0 ? staple::tokens::colour::meterClip : staple::tokens::colour::text1;
+              })),
+      loudness (p, { .targetShortName = [&p] { return targetShortName (p.heldSettings().target); } }),
+      target (*p.parameterState().getParameter (ids::targetId), p.session().editHistory(), targetChipConfig()),
       gainFaderColumn ("Gain", "How much louder", parameterRanges::gain.low, parameterRanges::gain.high),
       bigGain ("Gain", "How much louder", staple::tokens::knob::hero),
       bigCeiling ("Ceiling", "Highest peak out", staple::tokens::knob::hero),
@@ -75,9 +120,10 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
 {
     setName ("Body");
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainReduction),
-                                static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&output),
+                                static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&input),
+                                static_cast<juce::Component*> (&inputLabel), static_cast<juce::Component*> (&output),
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&loudness),
-                                static_cast<juce::Component*> (&loudnessLabel), static_cast<juce::Component*> (&gainFaderColumn),
+                                static_cast<juce::Component*> (&loudnessShown), static_cast<juce::Component*> (&gainFaderColumn),
                                 static_cast<juce::Component*> (&tray) })
         addAndMakeVisible (*c);
     addChildComponent (slab);
@@ -94,7 +140,7 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
             return static_cast<double> (gain.convertFrom0to1 (gain.getValueForText (t)));
         };
         // The track fills to the gain that reaches the output now: Gain less the Gain Reduction taking it back.
-        fader.readLevel = [this] { return processor.heldSettings().gainDb - gainReduction.shownDb(); };
+        fader.readLevel = [this] { return processor.heldSettings().gainDb - gainReduction.shownDb (0); };
         gainFaderAttachment = std::make_unique<staple::ThresholdAttachment> (fader, parameter (ids::gainId), nullptr, &processor.session().editHistory());
         gainFaderColumn.setValueRides (true);
         // A double-click returns Gain's default (0 dB), not the fader's top, as every knob's does.
@@ -102,10 +148,18 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
         fader.setDoubleClickReturnValue (true, gain.convertFrom0to1 (gain.getDefaultValue()));
     }
 
-    // All three meters read as the number above a bar, with no scale beside it, as the spec asks: the Loudness meter
-    // always does, and the Gain Reduction and Output meters take plugkit's option for it.
-    gainReduction.showNumberAbove (true);
-    output.showNumberAbove (true);
+    // The Loudness Panel holds the Target chip and Match (Pat, Dec 13: the Target is picked on the loudness meter).
+    staple::setHelp (target, "The loudness to aim for", "Target");
+    loudness.setTargetChip (&target);
+    match.setCompact (std::nullopt);
+    staple::setHelp (match, "Sets Gain so the loudness meets the Target", "Match");
+    match.onClick = [this] { processor.match(); };
+    loudness.setAccessory (&match);
+    // The Loudness toggle under the meters hides the loudness column, giving the display its room.
+    loudnessShown.setCompact (std::nullopt);
+    loudnessShown.setClickingTogglesState (true);
+    staple::setHelp (loudnessShown, "Shows or hides the loudness meter", "Loudness");
+    loudnessShown.onClick = [this] { showLoudness (loudnessShown.getToggleState()); };
 
     // The big knobs carry their parameters' names, as the small knobs do, so a screen reader and a test find them.
     for (auto [hero, id] : { std::pair { &bigGain, ids::gainId }, std::pair { &bigCeiling, ids::ceilingId },
@@ -134,18 +188,16 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     autoReleaseAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::autoReleaseId), autoRelease);
     releaseCell = std::make_unique<StackedCell> (*releaseKnob, autoRelease, autoLine);
 
-    // The groups, captions over them and a hairline between, each cell as tall as Release with Auto, narrow enough that
-    // the card fits on the display at the window's narrowest.
-    groups.setCellSize (trayCell, lookaheadKnob->idealHeight() + autoLine);
+    // The groups, captions over them and a hairline between, each cell as tall as Release with Auto (fitTray).
+    fitTray (std::numeric_limits<int>::max());
     groups.setGroups ({ { "Timing", { lookaheadKnob, attackKnob, releaseCell.get() } },
                         { "Channel Linking", { transientLinkKnob, releaseLinkKnob } },
                         { "Inflate", { effectKnob, curveKnob } },
                         { "Clip", { clipKnob } } });
-    tray.setContent (&groups, { groups.idealWidth(), groups.idealHeight() });
     tray.onToggled = [this] (bool open) { showTray (open, true); };
 
     // Tab goes as the eye does: the display's top bar and Ceiling Line, the Gain fader, the tray's tab, its controls
-    // left to right and its », then, in the Compact view, Gain, Ceiling and Inflate.
+    // left to right and its », then, in the Compact view, Gain, Ceiling and Inflate; then the meter column.
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainFaderColumn.fader()),
                                 static_cast<juce::Component*> (&tray.openTab()), static_cast<juce::Component*> (&lookaheadKnob->knob()),
@@ -154,10 +206,13 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                                 static_cast<juce::Component*> (&releaseLinkKnob->knob()), static_cast<juce::Component*> (&effectKnob->knob()),
                                 static_cast<juce::Component*> (&curveKnob->knob()), static_cast<juce::Component*> (&clipKnob->knob()),
                                 static_cast<juce::Component*> (&tray.closeTab()), static_cast<juce::Component*> (&bigGain.knob()),
-                                static_cast<juce::Component*> (&bigCeiling.knob()), static_cast<juce::Component*> (&bigInflate.knob()) })
+                                static_cast<juce::Component*> (&bigCeiling.knob()), static_cast<juce::Component*> (&bigInflate.knob()),
+                                static_cast<juce::Component*> (&gainReduction), static_cast<juce::Component*> (&output),
+                                static_cast<juce::Component*> (&loudness), static_cast<juce::Component*> (&loudnessShown) })
         c->setExplicitFocusOrder (++order);
 
     showTray (processor.trayOpen(), false);
+    showLoudness (processor.loudnessShown());
     showWhatIsOpen();
     tick (0.0);
 }
@@ -196,6 +251,58 @@ void Body::showTray (bool open, bool animate)
     tray.setOpen (open, animate);
 }
 
+void Body::fitTray (int displayWidth)
+{
+    // The cells as wide as trayCell, or narrower, down to narrowestTrayCell, so the card fits on a narrow display.
+    const auto room = displayWidth - 2 * staple::DisplayTray::margin - staple::DisplayTray::paddingX - staple::DisplayTray::paddingRight;
+    const int height = lookaheadKnob->idealHeight() + autoLine;
+    int cell = trayCell;
+    groups.setCellSize (cell, height);
+    while (cell > narrowestTrayCell && groups.idealWidth() > room)
+        groups.setCellSize (--cell, height);
+    const juce::Point<int> size { groups.idealWidth(), groups.idealHeight() };
+    if (tray.content() != &groups || groups.getWidth() != size.x || groups.getHeight() != size.y)
+        tray.setContent (&groups, size);
+}
+
+void Body::showLoudness (bool shown)
+{
+    processor.setLoudnessShown (shown);
+    loudnessColumnShown = shown;
+    loudnessShown.setToggleState (shown, juce::dontSendNotification);
+    loudness.setVisible (shown);
+    resized();
+    repaint();
+}
+
+juce::String Body::targetShortName (Target t)
+{
+    switch (t)
+    {
+        case Target::streaming: return "Strm";
+        case Target::appleMusic: return "Apple";
+        case Target::podcast: return "Pod";
+        case Target::broadcast: return "Bcast";
+        case Target::loudMaster: return "Loud";
+        case Target::off: break;
+    }
+    return {};
+}
+
+juce::String Body::targetChipText (Target t)
+{
+    if (t == Target::off)
+        return "Off";
+    return targetLufsText (t) + " (" + targetShortName (t) + ")";
+}
+
+juce::String Body::targetLufsText (Target t)
+{
+    // Whole LUFS with the true minus sign, as the suite writes a negative value ("−14").
+    const int lufs = juce::roundToInt (infoOf (t).lufs);
+    return (lufs < 0 ? juce::String::fromUTF8 ("\xe2\x88\x92") : juce::String()) + juce::String (std::abs (lufs));
+}
+
 void Body::setCompact (bool compact)
 {
     if (compact == compactShown)
@@ -222,28 +329,44 @@ void Body::tick (double)
     // A restored session can open or close the tray.
     if (trayShown != processor.trayOpen())
         showTray (processor.trayOpen(), false);
+    if (loudnessColumnShown != processor.loudnessShown())
+        showLoudness (processor.loudnessShown());
+    // Match reaches for the Target: none to reach while it is Off.
+    if (const bool targeted = processor.heldSettings().target != Target::off; match.isEnabled() != targeted)
+        match.setEnabled (targeted);
 
     const auto settings = processor.heldSettings();
     bigGain.setValueText (gainText (settings.gainDb));
     bigCeiling.setValueText (ceilingText (settings.ceilingDb, settings.truePeak));
     bigInflate.setValueText (valueText::percent (parameter (ids::inflateEffectId).convertFrom0to1 (parameter (ids::inflateEffectId).getValue())));
-    picture.setGainReduction (gainReduction.shownDb());
+    picture.setGainReduction (gainReduction.shownDb (0));
 }
 
-int Body::metersWidth() { return 3 * layout::meterWidth + 2 * metersGap; }
+int Body::metersWidth() const
+{
+    const int levels = meterWidth + metersGap + inputWidth + metersGap + meterWidth;
+    return loudnessColumnShown ? levels + metersGap + plugkit::ui::LoudnessPanel::standingWidth : levels;
+}
 
 void Body::placeMeters (juce::Rectangle<int> meters)
 {
-    // The Gain Reduction, Output and Loudness meters, each with its label under it.
-    for (auto [meter, label] : { std::pair<juce::Component*, juce::Component*> { &gainReduction, &gainReductionLabel },
-                                 std::pair<juce::Component*, juce::Component*> { &output, &outputLabel },
-                                 std::pair<juce::Component*, juce::Component*> { &loudness, &loudnessLabel } })
+    // The Loudness toggle at the column's foot; over it, Gain Reduction, the input and the output, each with its label
+    // under it, and the Loudness Panel at the right.
+    const int toggleWidth = loudnessShown.idealWidth();
+    loudnessShown.setBounds (meters.removeFromBottom (PillButton::compactHeight).withSizeKeepingCentre (toggleWidth, PillButton::compactHeight)
+                                 .withX (meters.getRight() - toggleWidth));
+    meters.removeFromBottom (metersGap);
+    for (auto [meter, label, width] : { std::tuple<juce::Component*, juce::Component*, int> { &gainReduction, &gainReductionLabel, meterWidth },
+                                        std::tuple<juce::Component*, juce::Component*, int> { &input, &inputLabel, inputWidth },
+                                        std::tuple<juce::Component*, juce::Component*, int> { &output, &outputLabel, meterWidth } })
     {
-        auto strip = meters.removeFromLeft (layout::meterWidth);
+        auto strip = meters.removeFromLeft (width);
         meters.removeFromLeft (metersGap);
         label->setBounds (strip.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
         meter->setBounds (strip);
     }
+    if (loudnessColumnShown)
+        loudness.setBounds (meters.withWidth (plugkit::ui::LoudnessPanel::standingWidth));
 }
 
 void Body::layOutCompact (juce::Rectangle<int> area)
@@ -273,6 +396,7 @@ void Body::resized()
     gainFaderColumn.setBounds (area.removeFromLeft (staple::FaderColumn::width));
     area.removeFromLeft (layout::gap);
     picture.setBounds (area);
+    fitTray (area.getWidth());
     tray.setBounds (area);
 }
 

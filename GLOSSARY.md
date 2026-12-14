@@ -10,6 +10,7 @@ limiter1's own terms. The terms it shares with every plugin on plugkit (Engine, 
 - **User Preset**: a Preset the user saved, in Documents/limiter1/Presets.
 - **Gain**: how much louder limiter1 drives the input into the limiter, 0 to +24 dB.
 - **Ceiling**: the highest peak out, -12 to 0 dB: in dBTP with True Peak on, dBFS with it off. The Ceiling Line on the graph drags it.
-- **Target**: a loudness to aim for (Streaming -14, Apple Music -16, Podcast -16, Broadcast -23, Loud master -9 LUFS) or Off. The top bar reads the Integrated loudness against it.
-- **Match**: sets Gain so the Integrated loudness meets the Target, as one undo step.
+- **Target**: a loudness to aim for (Streaming -14, Apple Music -16, Podcast -16, Broadcast -23, Loud master -9 LUFS) or Off, picked on the Target chip under the Loudness Panel ("-14 (Strm)"). The panel's number and bars take their colour from it.
+- **Match**: on the Loudness Panel, sets Gain so the loudness meets the Target, as one undo step; greyed while the Target is Off.
+- **Loudness toggle**: the pill under the meters that hides or shows the Loudness Panel, giving the display its room. Kept with the session, in no Preset, A/B side or undo step.
 - **Advanced tray**: the Full view's tray at the display's bottom-left (plugkit's Display Tray): closed, a « tab; open, a floating card with the controls you tune now and then in captioned groups (Timing, Channel Linking, Inflate, Clip) and » to close it. Whether it is open is kept with the session, in no Preset, A/B side or undo step.
