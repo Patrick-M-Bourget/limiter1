@@ -30,7 +30,6 @@ limiter1::Body& bodyOf (Editor& host) { return editorOf (host).body(); }
 limiter1::Footer& footerOf (Editor& host) { return editorOf (host).footer(); }
 
 const juce::String minus = juce::String::fromUTF8 ("\xe2\x88\x92");
-const juce::String dot = juce::String::fromUTF8 (" \xc2\xb7 ");
 
 // A press and a release at the centre of target, as the mouse makes them (Button's own are protected).
 void click (juce::Component& target)
@@ -357,12 +356,158 @@ TEST_CASE ("The Compact view: Gain, Ceiling and Inflate as big knobs and the met
     CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::window.defaultSize.x);
 }
 
-TEST_CASE ("The Gain Reduction and Output meters read as the number above their bars, with no scale, like Loudness")
+TEST_CASE ("The meter column: Gain Reduction, the input and output levels, and the Loudness Panel, the Loudness toggle under them")
 {
     Editor host;
     auto& body = bodyOf (host);
-    CHECK (body.gainReductionMeter().showsNumberAbove());
-    CHECK (body.outputMeter().showsNumberAbove());
+    host.settle();
+    auto& gr = body.gainReductionMeter();
+    auto& in = body.inputMeter();
+    auto& out = body.outputMeter();
+    auto& loudness = body.loudnessMeter();
+    for (juce::Component* c : { static_cast<juce::Component*> (&gr), static_cast<juce::Component*> (&in),
+                                static_cast<juce::Component*> (&out), static_cast<juce::Component*> (&loudness),
+                                static_cast<juce::Component*> (&body.loudnessToggle()) })
+        CHECK (c->isShowing());
+    // Left to right, right of the graph, none overlapping.
+    CHECK (body.display().getRight() < gr.getX());
+    CHECK (gr.getRight() <= in.getX());
+    CHECK (in.getRight() <= out.getX());
+    CHECK (out.getRight() <= loudness.getX());
+    CHECK (loudness.getRight() <= body.getWidth());
+    CHECK (loudness.getWidth() == plugkit::ui::LoudnessPanel::standingWidth);
+    CHECK (gr.config().kind == plugkit::ui::PeakMeter::Kind::reduction);
+    CHECK (in.bars() == 2);
+    CHECK (out.bars() == 2);
+    CHECK (gr.config().showsNumber);
+    CHECK (out.config().showsNumber);
+    CHECK_FALSE (in.config().showsNumber);
+
+    // The output's held peak reads green while it stays under the Ceiling, else not.
+    REQUIRE (out.config().numberColour != nullptr);
+    CHECK (out.config().numberColour (-1.5) == staple::tokens::colour::meter1);
+    CHECK (out.config().numberColour (-0.5) != staple::tokens::colour::meter1);
+    host.set (ids::gainId, 12.0f);
+    playBeat (host, 1.5);
+    host.settleUntil ([&] { return out.heldDb() > -12.0 && gr.heldDb() > 0.5; });
+    CHECK (out.heldDb() <= host.processor.heldSettings().ceilingDb + 0.05);
+    CHECK (out.config().numberColour (out.heldDb()) == staple::tokens::colour::meter1);
+    CHECK (gr.heldDb() > 0.5);
+    // The input's peak, before the limiter, is louder than the output's.
+    CHECK (in.shownDb (0) >= out.shownDb (0) - 0.1);
+}
+
+TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like -14 (Strm)")
+{
+    using limiter1::Target;
+    CHECK (limiter1::Body::targetChipText (Target::streaming) == minus + "14 (Strm)");
+    CHECK (limiter1::Body::targetChipText (Target::appleMusic) == minus + "16 (Apple)");
+    CHECK (limiter1::Body::targetChipText (Target::podcast) == minus + "16 (Pod)");
+    CHECK (limiter1::Body::targetChipText (Target::broadcast) == minus + "23 (Bcast)");
+    CHECK (limiter1::Body::targetChipText (Target::loudMaster) == minus + "9 (Loud)");
+    CHECK (limiter1::Body::targetChipText (Target::off) == "Off");
+
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    auto& chip = body.targetChip();
+    CHECK (chip.isShowing());
+    CHECK (body.loudnessMeter().isParentOf (&chip));
+    CHECK (chip.getButtonText() == minus + "14 (Strm)");
+    // Its menu offers the six Targets, Streaming first and Off last.
+    juce::StringArray items;
+    const auto menu = chip.menu();
+    for (juce::PopupMenu::MenuItemIterator item (menu); item.next();)
+        items.add (item.getItem().text);
+    CHECK (items == juce::StringArray { "Streaming " + minus + "14", "Apple Music " + minus + "16", "Podcast " + minus + "16",
+                                        "Broadcast " + minus + "23", "Loud master " + minus + "9", "Off" });
+    // A pick writes the Target as one undo step; the panel's scale chip names it.
+    const int steps = host.processor.session().editHistory().undoSteps();
+    chip.pick (static_cast<int> (Target::broadcast));
+    host.settle();
+    CHECK (host.processor.heldSettings().target == Target::broadcast);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+    host.settleUntil ([&] { return chip.getButtonText() == minus + "23 (Bcast)"; });
+    CHECK (chip.getButtonText() == minus + "23 (Bcast)");
+    CHECK (body.loudnessMeter().scaleText().contains ("Bcast"));
+    // (The scale chip's 0 px width at "Bcast +9" is plugkit's, fixed in plugkit PR 304; tested on the next re-pin.)
+    CHECK_THAT (body.loudnessMeter().target(), WithinAbs (-23.0, 1.0e-6));
+
+    // Match is the panel's too, and has nothing to reach while the Target is Off.
+    CHECK (body.loudnessMeter().isParentOf (&body.matchButton()));
+    CHECK (body.matchButton().isEnabled());
+    chip.pick (static_cast<int> (Target::off));
+    host.settleUntil ([&] { return ! body.matchButton().isEnabled(); });
+    CHECK_FALSE (body.matchButton().isEnabled());
+    CHECK (chip.getButtonText() == "Off");
+}
+
+TEST_CASE ("The Loudness Panel's pause holds the readings and its restart clears them")
+{
+    Editor host;
+    auto& panel = bodyOf (host).loudnessMeter();
+    host.set (ids::gainId, 6.0f);
+    playBeat (host, 3.5);
+    host.settleUntil ([&] { return std::isfinite (host.processor.readLoudness().integrated); });
+    REQUIRE (panel.pauseButton().isShowing());
+    click (panel.pauseButton());
+    CHECK (host.processor.loudnessPaused());
+    const double held = host.processor.readLoudness().integrated;
+    // Louder audio, played on without preparing again, moves nothing while paused.
+    {
+        juce::AudioBuffer<float> loud (host.processor.getTotalNumOutputChannels(), 960);
+        juce::MidiBuffer midi;
+        for (int b = 0; b < 50; ++b)
+        {
+            for (int ch = 0; ch < loud.getNumChannels(); ++ch)
+                for (int i = 0; i < loud.getNumSamples(); ++i)
+                    loud.setSample (ch, i, 0.9f * std::sin (0.13f * static_cast<float> (b * 960 + i)));
+            host.processor.processBlock (loud, midi);
+            host.settle (5);
+        }
+    }
+    CHECK (host.processor.readLoudness().integrated == held);
+    click (panel.pauseButton());
+    CHECK_FALSE (host.processor.loudnessPaused());
+    click (panel.restartButton());
+    juce::AudioBuffer<float> silence (host.processor.getTotalNumOutputChannels(), 960);
+    silence.clear();
+    juce::MidiBuffer midi;
+    host.processor.processBlock (silence, midi);
+    host.settleUntil ([&] { return ! std::isfinite (host.processor.readLoudness().integrated); });
+    CHECK_FALSE (std::isfinite (host.processor.readLoudness().integrated));
+}
+
+TEST_CASE ("The Loudness toggle hides the loudness column, widening the graph, kept with the session")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.settle();
+    auto& toggle = body.loudnessToggle();
+    CHECK (toggle.getToggleState());
+    CHECK (toggle.getButtonText() == "Loudness");
+    // Under the meters.
+    CHECK (toggle.getY() >= body.outputMeter().getBottom());
+    const int graphWidth = body.display().getWidth();
+    const int steps = host.processor.session().editHistory().undoSteps();
+    click (toggle);
+    host.settle();
+    CHECK_FALSE (host.processor.loudnessShown());
+    CHECK_FALSE (body.loudnessMeter().isVisible());
+    CHECK (body.display().getWidth() == graphWidth + body.loudnessMeter().getWidth() + limiter1::Body::metersGap);
+    CHECK (body.outputMeter().getRight() <= body.getWidth());
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+
+    const auto saved = savedSession (host.processor);
+    reopen (host);
+    CHECK_FALSE (bodyOf (host).loudnessMeter().isVisible());
+    CHECK_FALSE (bodyOf (host).loudnessToggle().getToggleState());
+    click (bodyOf (host).loudnessToggle());
+    host.settle();
+    CHECK (bodyOf (host).loudnessMeter().isShowing());
+    host.processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+    host.settleUntil ([&] { return ! bodyOf (host).loudnessMeter().isVisible(); });
+    CHECK_FALSE (bodyOf (host).loudnessMeter().isVisible());
 }
 
 TEST_CASE ("The bottom bar, left to right: Global Bypass, Style, then the Quality readout, the Output readout, Full | Compact and UI Scale, in both views, none overlapping or clipped at the narrowest")
@@ -554,7 +699,7 @@ TEST_CASE ("Picking a Style in the footer sets its own Attack and Release with i
     CHECK_THAT (host.value (ids::releaseId), WithinAbs (700.0, 1.0e-1));
 }
 
-TEST_CASE ("The display's top bar: the State Light's Gain Reduction, Unity and Delta, and the loudness against the Target")
+TEST_CASE ("The display's top bar: the State Light's Gain Reduction, Unity and Delta")
 {
     Editor host;
     auto& display = bodyOf (host).display();
@@ -562,8 +707,6 @@ TEST_CASE ("The display's top bar: the State Light's Gain Reduction, Unity and D
     CHECK (display.stateText() == "Clear");
     CHECK (limiter1::Display::stateTextFor (2.44) == "2.4 dB");
     CHECK (limiter1::Display::stateTextFor (0.0) == "Clear");
-    CHECK (display.loudnessLabel() == "Integrated" + dot + "target " + minus + "14");
-    CHECK (display.matchButton().isShowing());
 
     // Unity and Delta are the processor's, in no undo step; Delta shows only what the limiter takes away.
     const int steps = host.processor.session().editHistory().undoSteps();
@@ -582,14 +725,6 @@ TEST_CASE ("The display's top bar: the State Light's Gain Reduction, Unity and D
     playBeat (host, 1.5);
     host.settleUntil ([&] { return display.stateText() != "Clear"; });
     CHECK (display.stateText().endsWith (" dB"));
-    CHECK (display.loudnessValue().endsWith (" LUFS"));
-    CHECK_FALSE (display.loudnessValue().startsWith (minus + "inf"));
-
-    // With the Target Off, neither the loudness against it nor Match.
-    host.set (ids::targetId, static_cast<float> (limiter1::Target::off));
-    host.settleUntil ([&] { return ! display.matchButton().isVisible(); });
-    CHECK_FALSE (display.matchButton().isVisible());
-    CHECK (display.loudnessLabel().isEmpty());
 }
 
 TEST_CASE ("The display is one combined waveform: the louder channel, the Gain Reduction hanging from the top with a tag at most every half second, the Short-term loudness line and one Ceiling Line")
@@ -648,12 +783,12 @@ TEST_CASE ("Dragging the Ceiling Line sets the Ceiling as one undo step, and a d
 TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
 {
     Editor host;
-    auto& display = bodyOf (host).display();
+    auto& body = bodyOf (host);
     host.set (ids::targetId, static_cast<float> (limiter1::Target::loudMaster));
     playBeat (host, 3.5);
     const float before = host.value (ids::gainId);
     const int steps = host.processor.session().editHistory().undoSteps();
-    click (display.matchButton());
+    click (body.matchButton());
     host.settle();
     CHECK (host.value (ids::gainId) > before);
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
@@ -667,8 +802,7 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, the Gain fa
     auto& tray = body.advancedTray();
     const auto order = [] (juce::Component& c) { return c.getExplicitFocusOrder(); };
     CHECK (order (display.unityButton()) < order (display.deltaButton()));
-    CHECK (order (display.deltaButton()) < order (display.matchButton()));
-    CHECK (order (display.matchButton()) < order (display.ceilingLine()));
+    CHECK (order (display.deltaButton()) < order (display.ceilingLine()));
     CHECK (order (body.gainColumn().fader()) < order (tray.openTab()));
     CHECK (order (tray.openTab()) < order (body.labelledKnob (ids::lookaheadId).knob()));
     CHECK (order (body.labelledKnob (ids::lookaheadId).knob()) < order (body.labelledKnob (ids::attackId).knob()));
@@ -677,9 +811,12 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the Ceiling Line, the Gain fa
     CHECK (order (body.labelledKnob (ids::releaseLinkId).knob()) < order (body.labelledKnob (ids::inflateEffectId).knob()));
     CHECK (order (body.labelledKnob (ids::inflateCurveId).knob()) < order (body.labelledKnob (ids::clipId).knob()));
     CHECK (order (body.labelledKnob (ids::clipId).knob()) < order (tray.closeTab()));
+    CHECK (order (tray.closeTab()) < order (body.gainReductionMeter()));
+    CHECK (order (body.outputMeter()) < order (body.loudnessMeter()));
+    CHECK (order (body.loudnessMeter()) < order (body.loudnessToggle()));
 }
 
-TEST_CASE ("Snapshots: the Full view with the tray closed and open, and Delta, then the Compact view, limiting a beat")
+TEST_CASE ("Snapshots: the Full view with the tray closed, open and open at the narrowest, and Delta, then the Compact view, limiting a beat")
 {
     Editor host;
     // Just after a kick, so the shot has the Gain Reduction it takes.
@@ -690,6 +827,14 @@ TEST_CASE ("Snapshots: the Full view with the tray closed and open, and Delta, t
     bodyOf (host).showTray (true, false);
     playBeat (host, 1.04);
     writeShot (host, "limiter1-tray");
+    {
+        // At the window's narrowest, the tray's cells narrowed to fit.
+        const auto& window = limiter1::PluginProcessor::window;
+        editorOf (host).setSize (window.minimum.x, window.minimum.y);
+        playBeat (host, 1.04);
+        writeShot (host, "limiter1-tray-narrow");
+        editorOf (host).setSize (window.defaultSize.x, window.defaultSize.y);
+    }
     bodyOf (host).showTray (false, false);
     click (bodyOf (host).display().deltaButton());
     host.settleAnimations();

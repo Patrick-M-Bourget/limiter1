@@ -19,11 +19,11 @@
 #include "Display.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
-#include "plugkit/ui/GainReductionMeter.h"
 #include "plugkit/ui/LevelHistory.h"
-#include "plugkit/ui/LoudnessMeter.h"
+#include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/MeterLabel.h"
-#include "plugkit/ui/OutputMeter.h"
+#include "plugkit/ui/PeakMeter.h"
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/CompactRow.h"
 #include "plugkit/ui/staple/controls/ControlGroups.h"
 #include "plugkit/ui/staple/controls/ControlSlab.h"
@@ -55,9 +55,19 @@ public:
     bool isCompact() const { return compactShown; }
 
     Display& display() { return picture; }
-    plugkit::ui::GainReductionMeter& gainReductionMeter() { return gainReduction; }
-    plugkit::ui::OutputMeter& outputMeter() { return output; }
-    plugkit::ui::LoudnessMeter& loudnessMeter() { return loudness; }
+    // The meter column: Gain Reduction, the input and output levels, and the Loudness Panel with its Target chip and
+    // Match, the Loudness toggle under them.
+    plugkit::ui::PeakMeter& gainReductionMeter() { return gainReduction; }
+    plugkit::ui::PeakMeter& inputMeter() { return input; }
+    plugkit::ui::PeakMeter& outputMeter() { return output; }
+    plugkit::ui::LoudnessPanel& loudnessMeter() { return loudness; }
+    staple::ChoiceChip& targetChip() { return target; }
+    staple::PillButton& matchButton() { return match; }
+    staple::PillButton& loudnessToggle() { return loudnessShown; }
+    // The Target's short name on its chip and the scale chip ("Strm"), and the chip's text ("−14 (Strm)", "Off").
+    static juce::String targetShortName (Target target);
+    static juce::String targetChipText (Target target);
+    static juce::String targetLufsText (Target target);
     staple::ControlSlab& controlSlab() { return slab; }
     // The Full view's Gain fader down the display's left edge.
     staple::FaderColumn& gainColumn() { return gainFaderColumn; }
@@ -75,18 +85,20 @@ public:
     staple::LabelledKnob& labelledKnob (const juce::String& parameterId);
     staple::PillButton& autoReleaseButton() { return autoRelease; }
 
-    static constexpr int metersGap = 10;
+    static constexpr int metersGap = 8;
+    // The level meters' width; the input's, which has no number, is narrower.
+    static constexpr int meterWidth = 34, inputWidth = 20;
     // Gain, Ceiling and Inflate in the Compact view's row (staple::compactRow).
     static constexpr int compactCount = 3;
     static constexpr float smallKnob = 44.0f;
     // The line under Release's name that holds its Auto switch.
     static constexpr int autoLine = 26;
-    // The width of each control's cell in the tray.
-    static constexpr int trayCell = 64;
+    // The width of each control's cell in the tray, and the narrowest it goes to fit a narrow display.
+    static constexpr int trayCell = 64, narrowestTrayCell = 48;
 
 private:
-    // Follows the processor: the big knobs' readings, the display's Gain Reduction, and the tray a restored session
-    // opens or closes.
+    // Follows the processor: the big knobs' readings, the display's Gain Reduction, and the tray and the loudness column a
+    // restored session opens or closes.
     void tick (double seconds) override;
     staple::LabelledKnob& addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& help);
     juce::RangedAudioParameter& parameter (const juce::String& id);
@@ -95,7 +107,9 @@ private:
     // The meters in their strip, each with its label under it.
     void placeMeters (juce::Rectangle<int> meters);
     void layOutCompact (juce::Rectangle<int> area);
-    static int metersWidth();
+    int metersWidth() const;
+    void showLoudness (bool shown);
+    void fitTray (int displayWidth);
 
     // Release's cell in the tray: its knob, and its Auto switch on the line under its name.
     class StackedCell final : public juce::Component
@@ -111,12 +125,16 @@ private:
 
     PluginProcessor& processor;
     Display picture;
-    plugkit::ui::GainReductionMeter gainReduction;
+    plugkit::ui::PeakMeter gainReduction;
     plugkit::ui::MeterLabel gainReductionLabel { "GR" };
-    plugkit::ui::OutputMeter output;
+    plugkit::ui::PeakMeter input;
+    plugkit::ui::MeterLabel inputLabel { "In" };
+    plugkit::ui::PeakMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
-    plugkit::ui::LoudnessMeter loudness;
-    plugkit::ui::MeterLabel loudnessLabel { "LUFS" };
+    plugkit::ui::LoudnessPanel loudness;
+    staple::ChoiceChip target;
+    staple::PillButton match { "Match" }, loudnessShown { "Loudness" };
+    bool loudnessColumnShown = true;
     staple::ControlSlab slab { staple::ControlSlab::Shape::bell };
 
     staple::FaderColumn gainFaderColumn;
