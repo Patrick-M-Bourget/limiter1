@@ -14,9 +14,10 @@
 // saves with the session, in no Preset, A/B side or undo step (PluginProcessor::trayOpen). The set-once options (Style,
 // True Peak, Oversampling, Dither, the DC Filter) are the bottom bar's.
 //
-// The Compact view (staple::compactRow) has no display: Gain, Ceiling and Inflate as big knobs on the slab, and the
-// meters.
+// The Compact view has no display: Gain and Ceiling as big knobs either side of the tray's controls but Clip (each view
+// its own ControlSet, the same names and behaviour), and the meters lying under them.
 
+#include "ControlSet.h"
 #include "Display.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
@@ -35,6 +36,7 @@
 #include "plugkit/ui/staple/controls/LabelledKnob.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
+#include "plugkit/ui/staple/controls/SegmentedSwitch.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -74,39 +76,45 @@ public:
     staple::ControlSlab& controlSlab() { return slab; }
     // The Full view's Gain fader down the display's left edge.
     staple::FaderColumn& gainColumn() { return gainFaderColumn; }
-    // The Advanced tray at the display's bottom-left, and its groups (PluginProcessor::trayOpen).
+    // The Advanced tray at the display's bottom-left, and its controls (PluginProcessor::trayOpen).
     staple::DisplayTray& advancedTray() { return tray; }
-    staple::ControlGroups& trayGroups() { return groups; }
+    ControlSet& trayControls() { return trayed; }
+    staple::ControlGroups& trayGroups() { return trayed.groups(); }
     bool isTrayOpen() const { return tray.isOpen(); }
     void showTray (bool open, bool animate);
-    // The Compact view's big knobs.
-    staple::HeroControl& compactGainControl() { return bigGain; }
-    staple::HeroControl& compactCeilingControl() { return bigCeiling; }
-    staple::HeroControl& compactInflateControl() { return bigInflate; }
     // The tray's knob on the host parameter with this ID (Lookahead, Attack, Release, Transient Link, Inflate Effect,
     // Clip), and the rings on two of them: Release Link on Transients', Inflate Curve on Effect's.
     staple::LabelledKnob& labelledKnob (const juce::String& parameterId);
-    staple::ParameterRing& releaseLinkRing() { return *releaseLinkOnRing; }
-    staple::ParameterRing& curveRing() { return *curveOnRing; }
-    staple::IconButton& autoReleaseButton() { return autoRelease; }
+    staple::ParameterRing& releaseLinkRing() { return trayed.releaseLinkRing(); }
+    staple::ParameterRing& curveRing() { return trayed.curveRing(); }
+    staple::IconButton& autoReleaseButton() { return trayed.autoReleaseButton(); }
+
+    // The Compact view (Pro-L 2's compact layout): Gain and Ceiling as big knobs either side of the same controls as the
+    // tray's but Clip, on one slab; under it the meters lying down, the output's peaks and the Gain Reduction, or the
+    // Loudness Panel with its own Target chip and Match, as the TP | Loudness switch at their left picks (the editor's
+    // own choice, kept in no session).
+    staple::HeroControl& compactGainControl() { return bigGain; }
+    staple::HeroControl& compactCeilingControl() { return bigCeiling; }
+    ControlSet& compactControls() { return stripped; }
+    plugkit::ui::PeakMeter& compactPeakMeter() { return lyingOutput; }
+    plugkit::ui::PeakMeter& compactReductionMeter() { return lyingReduction; }
+    plugkit::ui::LoudnessPanel& compactLoudnessMeter() { return lyingLoudness; }
+    staple::ChoiceChip& compactTargetChip() { return lyingTarget; }
+    staple::PillButton& compactMatchButton() { return lyingMatch; }
+    staple::SegmentedSwitch& compactMeterSwitch() { return meterSwitch; }
+    bool compactShowsLoudness() const { return compactLoudness; }
+    void showCompactLoudness (bool loudness);
 
     static constexpr int metersGap = 8;
     // The level meters' width; the input's, which has no number, is narrower.
     static constexpr int meterWidth = 34, inputWidth = 20;
-    // Gain, Ceiling and Inflate in the Compact view's row (staple::compactRow).
-    static constexpr int compactCount = 3;
-    static constexpr float smallKnob = 44.0f;
-    // The Auto icon's side, over Release's knob (HeroControl's top icons' size), and the gap under it.
-    static constexpr int autoIcon = staple::HeroControl::topIcon, autoGap = staple::HeroControl::topIconsGap;
-    // The width of each control's cell in the tray, and the narrowest it goes to fit a narrow display; a knob with a ring
-    // takes its ring's room as well.
-    static constexpr int trayCell = 64, narrowestTrayCell = 48;
+    // The Compact view's lying meters: each peak meter's height, and the gap round them.
+    static constexpr int lyingMeterHeight = 34, lyingGap = 10;
 
 private:
     // Follows the processor: the big knobs' readings, the display's Gain Reduction, and the tray and the loudness column a
     // restored session opens or closes.
     void tick (double seconds) override;
-    staple::LabelledKnob& addKnob (const juce::String& parameterId, const juce::String& label, const juce::String& help);
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // Shows what the view calls for.
     void showWhatIsOpen();
@@ -116,19 +124,6 @@ private:
     int metersWidth() const;
     void showLoudness (bool shown);
     void fitTray (int displayWidth);
-
-    // A knob's cell in the tray: the knob, with a toggle icon above it (Release's Auto) or a ParameterRing over its face's
-    // ring lane (Transients' Release Link, Effect's Curve).
-    class TrayCell final : public juce::Component
-    {
-    public:
-        TrayCell (staple::LabelledKnob& knob, juce::Component* above, juce::Component* ring);
-        void resized() override;
-
-    private:
-        staple::LabelledKnob& knob;
-        juce::Component *above, *ring;
-    };
 
     PluginProcessor& processor;
     Display picture;
@@ -146,20 +141,19 @@ private:
 
     staple::FaderColumn gainFaderColumn;
     std::unique_ptr<staple::ThresholdAttachment> gainFaderAttachment;
-    staple::HeroControl bigGain, bigCeiling, bigInflate;
-    juce::SliderParameterAttachment bigGainAttachment, bigCeilingAttachment, bigInflateAttachment;
-    bool compactShown = false;
-
-    std::vector<std::unique_ptr<staple::LabelledKnob>> knobs;
-    staple::LabelledKnob *lookaheadKnob = nullptr, *attackKnob = nullptr, *releaseKnob = nullptr, *transientLinkKnob = nullptr,
-                         *effectKnob = nullptr, *clipKnob = nullptr;
-    std::unique_ptr<staple::ParameterRing> releaseLinkOnRing, curveOnRing;
-    staple::IconButton autoRelease { "Auto Release", staple::Icon::automatic };
-    std::unique_ptr<juce::ButtonParameterAttachment> autoReleaseAttachment;
-    std::vector<std::unique_ptr<TrayCell>> cells;
-    staple::ControlGroups groups;
+    ControlSet trayed;
     staple::DisplayTray tray { "Advanced" };
     bool trayShown = false;
+
+    staple::HeroControl bigGain, bigCeiling;
+    juce::SliderParameterAttachment bigGainAttachment, bigCeilingAttachment;
+    ControlSet stripped;
+    plugkit::ui::PeakMeter lyingOutput, lyingReduction;
+    plugkit::ui::LoudnessPanel lyingLoudness;
+    staple::ChoiceChip lyingTarget;
+    staple::PillButton lyingMatch { "Match" };
+    staple::SegmentedSwitch meterSwitch;
+    bool compactShown = false, compactLoudness = false;
 };
 
 } // namespace limiter1
