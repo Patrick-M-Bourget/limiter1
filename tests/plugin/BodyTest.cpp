@@ -1,5 +1,5 @@
-// The editor's body and footer: the refined strip in both views (limiter1#26, #27), Style on it picked with its own
-// Attack and Release as one undo step, Alt-drag Gain against Ceiling (limiter1#28), the Compact view's scale chip; the
+// The editor's body and footer: the refined strip in both views, Style on it picked with its own
+// Attack and Release as one undo step, Alt-drag Gain against Ceiling, the Compact view's scale chip; the
 // footer's pieces in the suite's order; the display's top bar (the State Light, Unity, Delta, the loudness against the Target and Match);
 // Tab's order; and the snapshots.
 

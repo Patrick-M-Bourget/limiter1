@@ -181,7 +181,7 @@ juce::RangedAudioParameter& Body::parameter (const juce::String& id)
 
 void Body::setCompactScale (int index)
 {
-    // The meters' scale (plugkit#396); Loudness, the last, shows the lying Loudness Panel in their place.
+    // The meters' scale; Loudness, the last, shows the lying Loudness Panel in their place.
     const auto scales = plugkit::ui::PeakMeter::standardScales();
     scaleIndex = juce::jlimit (0, static_cast<int> (scales.size()) - 1, index);
     const auto& scale = scales[static_cast<size_t> (scaleIndex)];

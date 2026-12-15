@@ -1,13 +1,13 @@
 #pragma once
 
-// limiter1's refined control strip, one per view (limiter1#26 Full A, limiter1#27 Compact A; Pat picked them on the
+// limiter1's refined control strip, one per view (Full A and Compact A; Pat picked them on the
 // limiter1 Claude Design canvas, Dec 14, in reverb1's refined suite look set against FabFilter Pro-L 2's proportions).
 // Left to right on plugkit's ControlStrip, with no slab and no bulge:
 //   Gain (a large Wheel, its caption and value in its face) | Style (a ViewSelector) over Lookahead, Attack and Release
 //   (medium, Release's Auto icon above it) | Transients (small, Release Link on its hairline ring, caption CHANNEL
 //   LINKING), Effect (small, Inflate Curve on its ring, caption INFLATE) and Clip (small) | Ceiling (a large Wheel).
 // Hairlines part the groups; every name sits on one baseline. Alt-dragging Gain moves the Ceiling the other way, 1:1 in
-// dB (limiter1#28, plugkit's LinkedDrag), so the limiter is pushed harder at the same output level.
+// dB (plugkit's LinkedDrag), so the limiter is pushed harder at the same output level.
 
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
