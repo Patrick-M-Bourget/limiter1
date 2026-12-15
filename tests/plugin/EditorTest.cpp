@@ -127,3 +127,29 @@ TEST_CASE ("Cmd-B toggles Global Bypass, as one undo step")
     CHECK (editor.keyPressed (juce::KeyPress ('b', juce::ModifierKeys::commandModifier, 0)));
     CHECK (host.value (limiter1::parameters::globalBypassId) == 0.0f);
 }
+
+TEST_CASE ("Every control says what it does in the help strip, hidden panels' too")
+{
+    Editor host;
+    INFO (staple::describeControlsWithoutHelp (*host.editor, true));
+    CHECK (staple::controlsWithoutHelp (*host.editor, true).empty());
+}
+
+TEST_CASE ("Snapshots: the help strip under the pointer on the controls that gained a line", "[.screens]")
+{
+    Editor host;
+    host.settleAnimations();
+    auto* strip = harness::findChild<plugkit::ui::HelpStrip> (*host.editor);
+    REQUIRE (strip != nullptr);
+    for (const auto* title : { "Ceiling", "Gain Reduction", "Output" })
+    {
+        // The showing control whose own line has that title, as the pointer over it shows.
+        auto* control = harness::findChild<juce::Component> (*host.editor, [title] (juce::Component& c) {
+            return c.isShowing() && staple::helpTextOf (c).isNotEmpty() && staple::helpAt (&c).title == title;
+        });
+        REQUIRE (control != nullptr);
+        strip->showHelpOf (control);
+        host.settle();
+        harness::writeSnapshot (*host.editor, juce::String ("help-") + juce::String (title).toLowerCase().replace (" ", "-"), {}, 2.0f);
+    }
+}

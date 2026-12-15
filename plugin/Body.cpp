@@ -118,6 +118,13 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                                 static_cast<juce::Component*> (&scaleChip) })
         addChildComponent (*c);
 
+    // What the meters say in the help strip.
+    for (auto* meter : { &gainReduction, &lyingReduction })
+        staple::setHelp (*meter, "How much the limiter is turning the peaks down; click to reset the held number.", "Gain Reduction");
+    staple::setHelp (input, "The level coming in, per channel; click to reset the held number.", "Input");
+    for (auto* meter : { &output, &lyingOutput })
+        staple::setHelp (*meter, "The level going out, per channel, never above Ceiling; click to reset the held number.", "Output");
+
     // The Loudness Panel holds the Target chip and Match (Pat, Dec 13: the Target is picked on the loudness meter).
     staple::setHelp (target, "The loudness to aim for", "Target");
     loudness.setTargetChip (&target);

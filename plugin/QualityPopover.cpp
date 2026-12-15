@@ -2,6 +2,7 @@
 
 #include "Parameters.h"
 #include "plugkit/ui/EditHistory.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/staple/Tokens.h"
 
 #include <algorithm>
@@ -91,6 +92,10 @@ QualityPopover::QualityPopover (PluginProcessor& p)
         pill->setClickingTogglesState (true);
         pill->setTitle (pill->getName());
     }
+    staple::setHelp (truePeak, "Also catches peaks between samples, which can clip after conversion; costs a little CPU.", "True Peak");
+    staple::setHelp (oversampling, "Limits at a higher rate for cleaner peaks and less aliasing; higher costs more CPU.", "Oversampling");
+    staple::setHelp (dither, "Adds quiet noise when you export to 16 or 24 bit, so fades stay smooth. Leave Off otherwise.", "Dither");
+    staple::setHelp (dcFilter, "Removes any DC offset, which wastes headroom.", "DC Filter");
     truePeakAttachment = std::make_unique<juce::ButtonParameterAttachment> (*p.parameterState().getParameter (parameters::truePeakId), truePeak);
     dcFilterAttachment = std::make_unique<juce::ButtonParameterAttachment> (*p.parameterState().getParameter (parameters::dcFilterId), dcFilter);
     int order = 0;

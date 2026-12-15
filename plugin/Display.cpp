@@ -29,6 +29,7 @@ Display::Display (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& hi
     setName ("Display");
     addAndMakeVisible (peaks);
     addAndMakeVisible (ceiling);
+    staple::setHelp (ceiling, "Drag down to leave more headroom; the output never goes above this line.", "Ceiling");
     ceiling.setGraphTop (static_cast<float> (ceilingRoom));
     // One combined waveform (Pat, Dec 13, as Pro-L 2's): the louder channel rising from the bottom, what the limiter took
     // off hanging from the top with a tag on each half-second's deepest, and the Short-term loudness as an orange line,
