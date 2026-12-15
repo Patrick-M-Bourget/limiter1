@@ -23,75 +23,41 @@ plugkit::ui::OutputPopover::Options outputPopoverOptions()
     return options;
 }
 
+plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
+{
+    plugkit::ui::PluginFooter::Config config;
+    config.globalBypassId = parameters::globalBypassId;
+    config.outputGainId = parameters::outputGainId;
+    config.read = [&p] {
+        const auto settings = p.heldSettings();
+        return plugkit::ui::PluginFooter::Reading { settings.output.gainDb, settings.globalBypass };
+    };
+    config.popover = outputPopoverOptions();
+    config.viewSwitch = true;
+    return config;
+}
 } // namespace
 
-Footer::Footer (PluginProcessor& p)
-    : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
-      processor (p),
-      bypass (p.parameterState(), parameters::globalBypassId),
-      qualityCard (p),
-      popover (p, p.parameterState(), outputPopoverOptions()),
-      views (p.session()),
-      uiScale (p.session())
+// The Quality summary ("TP · 4x · DC") beside Global Bypass, as on the Full A artboard.
+Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)), processor (p), qualityCard (p)
 {
-    setName ("Footer");
-    // "Bypassed" fades in beside the power button.
-    bypass.onChange = [this] (bool) {
-        tick (0.0);
-        resized();
-    };
     qualityCard.attachTo (quality, *this);
-    output.makeDraggable();
-    outputGainAttachment = std::make_unique<juce::SliderParameterAttachment> (
-        *p.parameterState().getParameter (parameters::outputGainId), output.outputGain());
-    output.outputGain().onValueChange = [this] { tick (0.0); };
-    popover.attachTo (output, *this);
-    int order = 0;
-    for (auto* child : items())
-    {
-        addAndMakeVisible (*child);
-        child->setExplicitFocusOrder (++order);
-    }
-    tick (0.0);
+    addLeft (quality);
+    refresh();
 }
 
-std::vector<juce::Component*> Footer::items() { return { &bypass, &quality, &output, &views, &uiScale }; }
+std::vector<juce::Component*> Footer::items() { return { &globalBypass(), &quality, &outputReadout(), &viewSwitch(), &uiScaleMenu() }; }
 
-void Footer::tick (double)
+bool Footer::tickItems (const Reading& reading)
 {
-    const auto settings = processor.heldSettings();
     bool changed = false;
-    if (const auto text = plugkit::ui::outputReadoutText (settings.output.gainDb, plugkit::ui::outputGainSilentDb); output.getButtonText() != text)
-    {
-        output.setButtonText (text);
-        changed = true;
-    }
-    if (const auto text = qualityText (settings); quality.getButtonText() != text)
+    if (const auto text = qualityText (processor.heldSettings()); quality.getButtonText() != text)
     {
         quality.setButtonText (text);
         changed = true;
     }
-    if (changed)
-        resized();
-    output.setNotApplied (settings.globalBypass);
-    quality.setNotApplied (settings.globalBypass);
-}
-
-void Footer::resized()
-{
-    namespace footer = staple::tokens::footer;
-    auto row = getLocalBounds().reduced (footer::inset, 0);
-    row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
-    bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
-    row.removeFromLeft (footer::gap);
-    // From the right: the UI Scale menu, the view switch and the Output readout.
-    uiScale.setBounds (row.removeFromRight (footer::itemHeight));
-    row.removeFromRight (footer::gap);
-    views.setBounds (row.removeFromRight (views.idealWidth()).withSizeKeepingCentre (views.idealWidth(), staple::SegmentedSwitch::height));
-    row.removeFromRight (footer::gap);
-    output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
-    // The Quality summary ("TP · 4x · DC") beside Global Bypass, as on the Full A artboard.
-    quality.setBounds (row.removeFromLeft (std::min (row.getWidth(), quality.getIdealWidth())));
+    quality.setNotApplied (reading.notApplied);
+    return changed;
 }
 
 PluginEditor::PluginEditor (PluginProcessor& p)

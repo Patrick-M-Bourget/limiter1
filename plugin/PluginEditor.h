@@ -5,14 +5,9 @@
 #include "QualityPopover.h"
 #include "plugkit/ui/FooterReadout.h"
 #include "plugkit/ui/EditorShell.h"
-#include "plugkit/ui/EditorTick.h"
-#include "plugkit/ui/FooterBypass.h"
 #include "plugkit/ui/FooterSelector.h"
 #include "plugkit/ui/LevelHistory.h"
-#include "plugkit/ui/OutputPopover.h"
-#include "plugkit/ui/OutputReadout.h"
-#include "plugkit/ui/UiScaleMenu.h"
-#include "plugkit/ui/ViewSwitch.h"
+#include "plugkit/ui/PluginFooter.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -30,36 +25,23 @@ namespace limiter1
 // right. Style moved onto the strip, over Timing.
 // Unity and Delta stay on the display's top bar (Pat, Dec 14: the spec's ten items need about 1350 px, and the
 // Compact view is 960). It reads the processor on the editor's tick.
-class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
+class Footer final : public plugkit::ui::PluginFooter
 {
 public:
     explicit Footer (PluginProcessor& processor);
 
-    void resized() override;
-
-    plugkit::ui::FooterBypass& globalBypass() { return bypass; }
     plugkit::ui::FooterReadout& qualityReadout() { return quality; }
     QualityPopover& qualityPopover() { return qualityCard; }
-    plugkit::ui::OutputReadout& outputReadout() { return output; }
-    plugkit::ui::OutputPopover& outputPopover() { return popover; }
-    plugkit::ui::ViewSwitch& viewSwitch() { return views; }
-    plugkit::ui::UiScaleMenu& uiScaleMenu() { return uiScale; }
 
     // The footer's pieces, left to right, which is Tab's order too.
     std::vector<juce::Component*> items();
 
 private:
-    void tick (double seconds) override;
+    bool tickItems (const Reading& reading) override;
 
     PluginProcessor& processor;
-    plugkit::ui::FooterBypass bypass;
     plugkit::ui::FooterReadout quality { "Quality", "Quality", "True Peak, Oversampling, Dither and DC Filter. Click to change them." };
     QualityPopover qualityCard;
-    plugkit::ui::OutputReadout output;
-    std::unique_ptr<juce::SliderParameterAttachment> outputGainAttachment;
-    plugkit::ui::OutputPopover popover;
-    plugkit::ui::ViewSwitch views;
-    plugkit::ui::UiScaleMenu uiScale;
 };
 
 // limiter1's editor: plugkit's Editor Shell (the header, the Preset browser, A/B Compare, undo and redo, the UI Scale

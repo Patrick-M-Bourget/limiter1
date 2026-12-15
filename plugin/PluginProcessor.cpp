@@ -40,15 +40,9 @@ void migrate (juce::ValueTree& state)
 // The Factory Presets the plugin bundles (presets/factory). Default is one file named Default; each other is named
 // "Group – Name" and lists as Name in its group (Factory/Group in the Preset browser), the groups and their Presets in
 // the spec's order by use, each with its one-line Try note, shown under the browser's list while it is highlighted.
-struct FactoryPresetInfo
+const std::vector<plugkit::ui::PresetLibrary::FactoryPresetInfo>& factoryPresetInfo()
 {
-    const char* group;
-    const char* name;
-    const char* hint;
-};
-const std::vector<FactoryPresetInfo>& factoryPresetInfo()
-{
-    static const std::vector<FactoryPresetInfo> info {
+    static const std::vector<plugkit::ui::PresetLibrary::FactoryPresetInfo> info {
         { "Master", "Streaming", "Try: Releases for streaming; play the loudest part, then Match." },
         { "Master", "Apple Music", "Try: Masters for Apple Music's quieter target." },
         { "Master", "Loud master", "Try: Electronic and hip-hop masters that need density." },
@@ -66,23 +60,10 @@ const std::vector<FactoryPresetInfo>& factoryPresetInfo()
 
 std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> factoryPresets (const juce::String& fileExtension)
 {
-    const auto dash = juce::String::fromUTF8 (" \xe2\x80\x93 ");
-    std::map<juce::String, plugkit::ui::PresetLibrary::FactoryPresetData> files; // by file name, without the extension
-    for (int i = 0; i < FactoryPresets::namedResourceListSize; ++i)
-    {
-        int size = 0;
-        const auto* data = FactoryPresets::getNamedResource (FactoryPresets::namedResourceList[i], size);
-        const auto fileName = juce::String::fromUTF8 (FactoryPresets::originalFilenames[i]).upToLastOccurrenceOf (fileExtension, false, false);
-        files[fileName] = { fileName, data, size };
-    }
-    std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> presets;
-    for (const auto& [group, name, hint] : factoryPresetInfo())
-        if (const auto found = files.extract (juce::String (group) + dash + name))
-            presets.push_back ({ name, found.mapped().data, found.mapped().size, group, hint });
-    // Default, and any file the table doesn't name, in Factory itself.
-    for (const auto& [fileName, data] : files)
-        presets.push_back (data);
-    return presets;
+    return plugkit::ui::PresetLibrary::bundledFactoryPresets (
+        { FactoryPresets::namedResourceListSize, FactoryPresets::namedResourceList, FactoryPresets::originalFilenames, FactoryPresets::getNamedResource },
+        fileExtension,
+        factoryPresetInfo());
 }
 
 // listeningOff turns Unity and Delta off: a Preset always loads as it sounds, and a restored session too. Both run the

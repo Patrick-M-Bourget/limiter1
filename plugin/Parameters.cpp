@@ -27,16 +27,6 @@ juce::AudioParameterFloatAttributes clipText()
         });
 }
 
-// The names of choices, in their order, which sessions save by index.
-template <typename Choice, std::size_t count>
-juce::StringArray namesOf (const std::array<Choice, count>& choices, const char* (*nameOf) (Choice))
-{
-    juce::StringArray names;
-    for (const auto choice : choices)
-        names.add (nameOf (choice));
-    return names;
-}
-
 constexpr std::array styles { Style::transparent, Style::punchy, Style::dynamic, Style::loud, Style::safe };
 constexpr std::array targetChoices { Target::streaming, Target::appleMusic, Target::podcast, Target::broadcast, Target::loudMaster, Target::off };
 constexpr std::array oversamplings { Oversampling::x1, Oversampling::x2, Oversampling::x4, Oversampling::x8 };
@@ -44,16 +34,6 @@ constexpr std::array depths { DitherDepth::off, DitherDepth::bits16, DitherDepth
 constexpr std::array shapings { NoiseShaping::flat, NoiseShaping::light, NoiseShaping::strong };
 
 const char* targetName (Target target) { return infoOf (target).name; }
-
-bool isOn (const std::atomic<float>* value) { return value->load() >= 0.5f; }
-
-template <typename Choice, std::size_t count>
-Choice choiceOf (const std::atomic<float>* value, const std::array<Choice, count>& choices)
-{
-    return choices[static_cast<std::size_t> (std::clamp (juce::roundToInt (value->load()), 0, static_cast<int> (count) - 1))];
-}
-
-double plainOf (const std::atomic<float>* value) { return static_cast<double> (value->load()); }
 
 } // namespace
 
@@ -115,8 +95,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     table::addTo (layout, {
         Float { gainId, "Gain", linear (ranges::gain), defaults.gainDb, fixedText (1, "dB") },
         Float { ceilingId, "Ceiling", linear (ranges::ceiling), defaults.ceilingDb, fixedText (2, "dB") },
-        Choice { styleId, "Style", namesOf (styles, styleName), static_cast<int> (defaults.style) },
-        Choice { targetId, "Target", namesOf (targetChoices, targetName), static_cast<int> (defaults.target) },
+        Choice { styleId, "Style", table::choiceNames (styles, styleName), static_cast<int> (defaults.style) },
+        Choice { targetId, "Target", table::choiceNames (targetChoices, targetName), static_cast<int> (defaults.target) },
         // Attack from 0 ms: even in the square root of the time, so the short attacks a limiter uses get most of the travel.
         Float { attackId, "Attack", table::squareRoot (ranges::attack), defaults.attackMs, fixedText (2, "ms") },
         Float { releaseId, "Release", table::logarithmic (ranges::release), defaults.releaseMs, fixedText (1, "ms") },
@@ -124,13 +104,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         Float { transientLinkId, "Transient Link", linear (ranges::link), defaults.transientLinkPercent, fixedText (1, "%") },
         Float { releaseLinkId, "Release Link", linear (ranges::link), defaults.releaseLinkPercent, fixedText (1, "%") },
         Bool { truePeakId, "True Peak", defaults.truePeak, false },
-        Choice { oversamplingId, "Oversampling", namesOf (oversamplings, oversamplingName), static_cast<int> (defaults.oversampling), false },
+        Choice { oversamplingId, "Oversampling", table::choiceNames (oversamplings, oversamplingName), static_cast<int> (defaults.oversampling), false },
         Float { lookaheadId, "Lookahead", linear (ranges::lookahead), defaults.lookaheadMs, fixedText (2, "ms").withAutomatable (false) },
         Float { inflateEffectId, "Inflate Effect", linear (ranges::inflateEffect), defaults.inflateEffectPercent, fixedText (1, "%") },
         Float { inflateCurveId, "Inflate Curve", linear (ranges::inflateCurve), defaults.inflateCurve, fixedText (1, {}) },
         Float { clipId, "Clip", linear (ranges::clip), defaults.clipDb, clipText() },
-        Choice { ditherId, "Dither", namesOf (depths, ditherName), static_cast<int> (defaults.dither) },
-        Choice { noiseShapingId, "Noise Shaping", namesOf (shapings, noiseShapingName), static_cast<int> (defaults.noiseShaping) },
+        Choice { ditherId, "Dither", table::choiceNames (depths, ditherName), static_cast<int> (defaults.dither) },
+        Choice { noiseShapingId, "Noise Shaping", table::choiceNames (shapings, noiseShapingName), static_cast<int> (defaults.noiseShaping) },
         Bool { dcFilterId, "DC Filter", defaults.dcFilter },
     });
     plugkit::ui::addOutputParameters (layout, plugkit::ui::OutputParameterIds::withoutAutoGain());
@@ -164,26 +144,26 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters) 
 
 Settings SettingsReader::read() const
 {
-    return { .gainDb = plainOf (gain),
-             .ceilingDb = plainOf (ceiling),
-             .style = choiceOf (style, styles),
-             .target = choiceOf (target, targetChoices),
-             .attackMs = plainOf (attack),
-             .releaseMs = plainOf (release),
-             .autoRelease = isOn (autoRelease),
-             .transientLinkPercent = plainOf (transientLink),
-             .releaseLinkPercent = plainOf (releaseLink),
-             .truePeak = isOn (truePeak),
-             .oversampling = choiceOf (oversampling, oversamplings),
-             .lookaheadMs = plainOf (lookahead),
-             .inflateEffectPercent = plainOf (inflateEffect),
-             .inflateCurve = plainOf (inflateCurve),
-             .clipDb = plainOf (clip),
-             .dither = choiceOf (dither, depths),
-             .noiseShaping = choiceOf (noiseShaping, shapings),
-             .dcFilter = isOn (dcFilter),
+    return { .gainDb = table::plainOf (gain),
+             .ceilingDb = table::plainOf (ceiling),
+             .style = table::choiceOf (style, styles),
+             .target = table::choiceOf (target, targetChoices),
+             .attackMs = table::plainOf (attack),
+             .releaseMs = table::plainOf (release),
+             .autoRelease = table::isOn (autoRelease),
+             .transientLinkPercent = table::plainOf (transientLink),
+             .releaseLinkPercent = table::plainOf (releaseLink),
+             .truePeak = table::isOn (truePeak),
+             .oversampling = table::choiceOf (oversampling, oversamplings),
+             .lookaheadMs = table::plainOf (lookahead),
+             .inflateEffectPercent = table::plainOf (inflateEffect),
+             .inflateCurve = table::plainOf (inflateCurve),
+             .clipDb = table::plainOf (clip),
+             .dither = table::choiceOf (dither, depths),
+             .noiseShaping = table::choiceOf (noiseShaping, shapings),
+             .dcFilter = table::isOn (dcFilter),
              .output = output.read(),
-             .globalBypass = isOn (globalBypass),
+             .globalBypass = table::isOn (globalBypass),
              .unity = unity.load(),
              .delta = delta.load() };
 }
