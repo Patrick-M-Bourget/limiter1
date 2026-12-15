@@ -21,7 +21,10 @@ jobs:
     # account, so a draft's run made every ready pull request queue behind it.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    # MACOS_RUNNER (a repository variable) sends the macOS job to Pat's Mac mini's self-hosted runner: self-hosted for
+    # every run, self-hosted-pr for pull requests only, so they don't queue for GitHub's few macOS runners while main
+    # keeps validating on a clean GitHub Mac. Unset, or a fork's pull request, runs on GitHub's runners.
+    runs-on: ${{ (matrix.name == 'macOS Universal' && !github.event.pull_request.head.repo.fork && (vars.MACOS_RUNNER == 'self-hosted' || (vars.MACOS_RUNNER == 'self-hosted-pr' && github.event_name == 'pull_request'))) && fromJSON('["self-hosted","macOS","ARM64"]') || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,11 +37,11 @@ jobs:
       run:
         shell: bash
     env:
-      FETCHCONTENT_BASE_DIR: ${{ github.workspace }}/.deps
       GH_TOKEN: ${{ github.token }}
       # sccache caches compiled objects in the GitHub Actions cache, so unchanged JUCE modules and sources aren't
       # compiled again. Universal macOS objects (two -arch flags) are cached too.
-      SCCACHE_GHA_ENABLED: "true"
+      # On the Mac mini sccache keeps objects in its own cache folder, between jobs, instead.
+      SCCACHE_GHA_ENABLED: ${{ (matrix.name == 'macOS Universal' && !github.event.pull_request.head.repo.fork && (vars.MACOS_RUNNER == 'self-hosted' || (vars.MACOS_RUNNER == 'self-hosted-pr' && github.event_name == 'pull_request'))) && 'false' || 'true' }}
       SCCACHE_CACHE_MULTIARCH: "1"
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
@@ -46,8 +49,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # The dependencies are fetched outside the checkout on the Mac mini, where they stay between jobs
+      # (actions/checkout cleans the checkout), and into .deps on GitHub's runners, which the cache below restores.
+      - name: Dependencies folder
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            echo "FETCHCONTENT_BASE_DIR=$HOME/actions-runner/deps/limiter1" >> "$GITHUB_ENV"
+          else
+            echo "FETCHCONTENT_BASE_DIR=${{ github.workspace }}/.deps" >> "$GITHUB_ENV"
+          fi
+
+      # The Mac mini has Ninja already; GitHub's macOS runners don't.
       - name: Install Ninja
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
         run: brew install ninja
 
       # Puts cl and Visual Studio's Ninja on the PATH, so the harness builds with Ninja.
@@ -61,6 +75,7 @@ jobs:
         uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Cache dependencies and validators
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@v5
         with:
           path: .deps
