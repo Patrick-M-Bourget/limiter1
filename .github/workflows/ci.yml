@@ -4,8 +4,9 @@ name: CI
 on:
   push:
     branches: [main]
-  # Every pull request, whatever its base branch.
+  # Every pull request, whatever its base branch, but not while it is a draft: CI runs when it is marked ready.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,6 +17,9 @@ concurrency:
 # plugkit's merge-on-green.sh waits for.
 jobs:
   build:
+    # Draft pull requests skip CI, as in eq1: GitHub's free plan runs only a few macOS jobs at once for the whole
+    # account, so a draft's run made every ready pull request queue behind it.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -96,12 +100,16 @@ jobs:
         timeout-minutes: 15
         run: '"$PLUGKIT/scripts/check.sh" test'
 
+      # ThreadSanitizer and plugin validation are the slowest macOS steps, and macOS runners are the scarce ones, so a
+      # pull request leaves them out (as eq1 does) and they run on main after the merge. Windows still validates on
+      # pull requests: its runners don't queue.
       - name: Engine tests under ThreadSanitizer
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && github.event_name == 'push'
         timeout-minutes: 25
         run: '"$PLUGKIT/scripts/check.sh" tsan'
 
       - name: Validate plugins (pluginval, auval, clap-validator, mono and stereo layouts, AAX and Standalone built)
+        if: runner.os == 'Windows' || github.event_name == 'push'
         timeout-minutes: 8
         run: '"$PLUGKIT/scripts/check.sh" validate'
 
