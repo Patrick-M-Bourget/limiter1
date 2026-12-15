@@ -27,7 +27,7 @@ namespace limiter1
 // readout, which opens the Quality popover (True Peak Limiting, Oversampling, Dither with its Noise Shaping, DC Filter),
 // the Output readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output
 // Gain, Pan Mode, Output Pan and Phase Invert), plugkit's Full | Compact switch and the UI Scale menu. Tab goes left to
-// right. Style moved onto the strip, over Timing (limiter1#26).
+// right. Style moved onto the strip, over Timing.
 // Unity and Delta stay on the display's top bar (Pat, Dec 14: the spec's ten items need about 1350 px, and the
 // Compact view is 960). It reads the processor on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client

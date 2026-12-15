@@ -39,7 +39,7 @@ public:
     plugkit::ui::CeilingLine& ceilingLine() { return ceiling; }
     staple::PillButton& unityButton() { return unity; }
     staple::PillButton& deltaButton() { return delta; }
-    // The display speed chip at the top bar's right (plugkit#395): Fast, Medium, Slow or Off, the editor's own choice.
+    // The display speed chip at the top bar's right: Fast, Medium, Slow or Off, the editor's own choice.
     staple::MenuChip& speedChip() { return speed; }
 
     // The top bar's height, the gap under it and the room the Ceiling Line's pill takes over the graph.

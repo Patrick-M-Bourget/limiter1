@@ -3,12 +3,12 @@
 // limiter1's editor body, in plugkit's two views (Session::View, picked in the footer's Full | Compact switch or the UI
 // Scale menu), in the refined suite look Pat picked on the limiter1 Claude Design canvas (Dec 14: Full A, Compact A).
 //
-// The Full view, where every instance opens (limiter1#26): the display (Display.h) across the top, the Gain Reduction,
+// The Full view, where every instance opens: the display (Display.h) across the top, the Gain Reduction,
 // Output and Loudness meters at its right, and the refined strip (Strip.h) along the bottom: Gain | Style over Timing |
 // Channel Linking, Inflate and Clip | Ceiling. The Ceiling is also the display's Ceiling Line.
 //
-// The Compact view (limiter1#27): the same strip at Pro-L 2's measured Compact tiers across the top, and under it the
-// meters lying down, the output's peaks and the Gain Reduction, with the scale chip at their left (plugkit#396: -48,
+// The Compact view: the same strip at Pro-L 2's measured Compact tiers across the top, and under it the
+// meters lying down, the output's peaks and the Gain Reduction, with the scale chip at their left (-48,
 // -32, -16 dB, K-14, or Loudness, which shows the lying Loudness Panel with its own Target chip and Match). The chip is
 // the editor's own choice, kept in no session.
 //

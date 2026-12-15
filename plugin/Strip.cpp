@@ -92,7 +92,7 @@ Strip::Strip (PluginProcessor& p, Variant v)
     addAndMakeVisible (ground);
     const auto sizes = sizesOf (v);
 
-    // Gain and Ceiling: the large tier, their caption and value in the face (plugkit#393).
+    // Gain and Ceiling: the large tier, their caption and value in the face.
     for (auto* wheel : { &gainWheel, &ceilingWheel })
     {
         wheel->setLook (staple::Knob::Look::refined);
@@ -100,7 +100,7 @@ Strip::Strip (PluginProcessor& p, Variant v)
         addAndMakeVisible (*wheel);
     }
 
-    // Style over Timing (plugkit#394's look; picking one sets its own Attack and Release with it, as one undo step,
+    // Style over Timing (the ViewSelector look; picking one sets its own Attack and Release with it, as one undo step,
     // through the processor, so the selector drives the processor rather than the bare parameter).
     styleSelector.setChoices (styleNames());
     styleSelector.setCaption ("Style");
@@ -136,7 +136,7 @@ Strip::Strip (PluginProcessor& p, Variant v)
     autoReleaseAttachment = std::make_unique<juce::ButtonParameterAttachment> (parameter (ids::autoReleaseId), autoRelease);
     addAndMakeVisible (autoRelease);
 
-    // limiter1#28: Alt-drag Gain moves the Ceiling the other way, 1:1 in dB, as one undo step (plugkit#397).
+    // Alt-drag Gain moves the Ceiling the other way, 1:1 in dB, as one undo step.
     linkedDrag = std::make_unique<staple::LinkedDrag> (gainWheel.knob(), ceilingWheel.knob(), parameter (ids::ceilingId), 1.0);
 
     tick (0.0);
