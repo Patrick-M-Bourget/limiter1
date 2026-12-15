@@ -23,8 +23,6 @@ plugkit::ui::OutputPopover::Options outputPopoverOptions()
     return options;
 }
 
-} // namespace
-
 plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 {
     plugkit::ui::PluginFooter::Config config;
