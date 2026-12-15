@@ -72,7 +72,7 @@ public:
     static constexpr int stateVersion = 2;
     // The window's logical size (as at 100% UI Scale), and its limits: at the minimum the header's groups fit.
     // The Full view's (the spec's 1060 x 640, resizable): the waveform, the meter column and the Advanced tray.
-    static constexpr plugkit::ui::Session::Window window { { 1060, 640 }, { 960, 580 }, { 2560, 1600 } };
+    static constexpr plugkit::ui::Session::Window window { { 1060, 660 }, { 960, 640 }, { 2560, 1600 } };
     // The Compact view's (plugkit's Full and Compact views, picked in the bottom bar or the UI Scale menu): the strip of
     // controls over the horizontal meters, at one size, 960 x 520.
     static constexpr plugkit::ui::Session::Window compactWindow { { 960, 520 }, { 960, 520 }, { 960, 520 } };

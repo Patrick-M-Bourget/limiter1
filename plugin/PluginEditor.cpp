@@ -14,15 +14,6 @@ namespace limiter1
 
 namespace
 {
-// The Style selector picks through the processor, so the Style's own Attack and Release come with it.
-staple::ChoiceChip::Config styleChip (PluginProcessor& processor)
-{
-    staple::ChoiceChip::Config config;
-    config.choose = [&processor] (int choice) { processor.chooseStyle (static_cast<Style> (choice)); };
-    config.steps = false;
-    return config;
-}
-
 // eq1's output popover, with no Output Meter toggle (limiter1's meters always show) and no Auto Gain (Unity, on the
 // graph, does that job).
 plugkit::ui::OutputPopover::Options outputPopoverOptions()
@@ -38,14 +29,13 @@ Footer::Footer (PluginProcessor& p)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
       bypass (p.parameterState(), parameters::globalBypassId),
-      style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style", styleChip (p)),
       qualityCard (p),
       popover (p, p.parameterState(), outputPopoverOptions()),
       views (p.session()),
       uiScale (p.session())
 {
     setName ("Footer");
-    // "Bypassed" fades in beside the power button, and the Style dropdown moves over to make room for it.
+    // "Bypassed" fades in beside the power button.
     bypass.onChange = [this] (bool) {
         tick (0.0);
         resized();
@@ -65,7 +55,7 @@ Footer::Footer (PluginProcessor& p)
     tick (0.0);
 }
 
-std::vector<juce::Component*> Footer::items() { return { &bypass, &style, &quality, &output, &views, &uiScale }; }
+std::vector<juce::Component*> Footer::items() { return { &bypass, &quality, &output, &views, &uiScale }; }
 
 void Footer::tick (double)
 {
@@ -94,16 +84,14 @@ void Footer::resized()
     row = row.withSizeKeepingCentre (row.getWidth(), footer::itemHeight);
     bypass.setBounds (row.removeFromLeft (bypass.getIdealWidth()));
     row.removeFromLeft (footer::gap);
-    // From the right: the UI Scale menu, the view switch, the Output readout and the Quality readout.
+    // From the right: the UI Scale menu, the view switch and the Output readout.
     uiScale.setBounds (row.removeFromRight (footer::itemHeight));
     row.removeFromRight (footer::gap);
     views.setBounds (row.removeFromRight (views.idealWidth()).withSizeKeepingCentre (views.idealWidth(), staple::SegmentedSwitch::height));
     row.removeFromRight (footer::gap);
     output.setBounds (row.removeFromRight (std::max (footer::outputWidth, output.getIdealWidth())));
-    row.removeFromRight (footer::gap);
-    quality.setBounds (row.removeFromRight (std::min (row.getWidth(), quality.getIdealWidth())));
-    row.removeFromRight (footer::gap);
-    style.setBounds (row.removeFromLeft (std::min (row.getWidth(), style.getIdealWidth())));
+    // The Quality summary ("TP · 4x · DC") beside Global Bypass, as on the Full A artboard.
+    quality.setBounds (row.removeFromLeft (std::min (row.getWidth(), quality.getIdealWidth())));
 }
 
 PluginEditor::PluginEditor (PluginProcessor& p)
