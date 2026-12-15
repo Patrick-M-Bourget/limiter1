@@ -22,7 +22,9 @@ Display::Display (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& hi
       processor (p),
       peaks (history, &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb, &LevelRecord::leftInputDb, &LevelRecord::rightInputDb, p,
              *p.parameterState().getRawParameterValue (parameters::globalBypassId)),
-      ceiling (*p.parameterState().getParameter (parameters::ceilingId))
+      ceiling (*p.parameterState().getParameter (parameters::ceilingId)),
+      speed ("Display Speed", plugkit::ui::PeakHistoryGraph::speedNames(), [this] { return static_cast<int> (peaks.speed()); },
+             [this] (int index) { peaks.setSpeed (static_cast<plugkit::ui::PeakHistoryGraph::Speed> (index)); }, "Display: ")
 {
     setName ("Display");
     addAndMakeVisible (peaks);
@@ -54,10 +56,13 @@ Display::Display (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& hi
         peaks.setDelta (delta.getToggleState());
     };
 
+    staple::setHelp (speed, "How fast the history scrolls by", "Display Speed");
+    addAndMakeVisible (speed);
+
     // Tab, as the eye goes: the top bar left to right, then the Ceiling Line.
     int order = 0;
     for (juce::Component* c : { static_cast<juce::Component*> (&unity), static_cast<juce::Component*> (&delta),
-                                static_cast<juce::Component*> (&ceiling) })
+                                static_cast<juce::Component*> (&speed), static_cast<juce::Component*> (&ceiling) })
         c->setExplicitFocusOrder (++order);
     setGainReduction (0.0);
     tick (0.0);
@@ -111,6 +116,8 @@ void Display::resized()
         pill->setBounds (x, bar.getY(), pill->idealWidth(), PillButton::compactHeight);
         x += pill->idealWidth() + pillGap;
     }
+    const int speedWidth = speed.getIdealWidth();
+    speed.setBounds (bar.getRight() - speedWidth, bar.getY(), speedWidth, PillButton::compactHeight);
 
     // The graph fills the display, as eq1's and gate1's do, the top bar over it, with room for the Ceiling Line's pill at
     // the top.

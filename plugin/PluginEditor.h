@@ -23,11 +23,11 @@ namespace limiter1
 {
 
 // The footer along the editor's bottom, laid out with staple::tokens::footer as every plugin's is, holding only the
-// set-once options: Global Bypass at the far left, as in every plugin, then the Style dropdown; at the right the Quality
+// set-once options: Global Bypass at the far left, as in every plugin; at the right the Quality
 // readout, which opens the Quality popover (True Peak Limiting, Oversampling, Dither with its Noise Shaping, DC Filter),
 // the Output readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output
 // Gain, Pan Mode, Output Pan and Phase Invert), plugkit's Full | Compact switch and the UI Scale menu. Tab goes left to
-// right. A Style picked here sets its own Attack and Release with it, as one undo step (PluginProcessor::chooseStyle).
+// right. Style moved onto the strip, over Timing (limiter1#26).
 // Unity and Delta stay on the display's top bar (Pat, Dec 14: the spec's ten items need about 1350 px, and the
 // Compact view is 960). It reads the processor on the editor's tick.
 class Footer final : public juce::Component, private plugkit::ui::EditorTick::Client
@@ -38,7 +38,6 @@ public:
     void resized() override;
 
     plugkit::ui::FooterBypass& globalBypass() { return bypass; }
-    plugkit::ui::FooterSelector& styleSelector() { return style; }
     plugkit::ui::FooterReadout& qualityReadout() { return quality; }
     QualityPopover& qualityPopover() { return qualityCard; }
     plugkit::ui::OutputReadout& outputReadout() { return output; }
@@ -54,7 +53,6 @@ private:
 
     PluginProcessor& processor;
     plugkit::ui::FooterBypass bypass;
-    plugkit::ui::FooterSelector style;
     plugkit::ui::FooterReadout quality { "Quality", "Quality", "True Peak, Oversampling, Dither and DC Filter. Click to change them." };
     QualityPopover qualityCard;
     plugkit::ui::OutputReadout output;

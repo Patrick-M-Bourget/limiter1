@@ -1,24 +1,21 @@
 #pragma once
 
 // limiter1's editor body, in plugkit's two views (Session::View, picked in the footer's Full | Compact switch or the UI
-// Scale menu; Pat, Dec 13, after FabFilter Pro-L 2; spec "limiter1 UI spec: Full and Compact views").
+// Scale menu), in the refined suite look Pat picked on the limiter1 Claude Design canvas (Dec 14: Full A, Compact A).
 //
-// The Full view, where every instance opens: the display (Display.h) fills the body, with the Gain Reduction, Output and
-// Loudness meters at its right. Gain runs down the display's left edge as a slim fader (staple::FaderColumn), its value
-// riding on a tag beside the thumb and its name at its foot; the Ceiling is the display's Ceiling Line. The controls you
-// tune now and then are in the Advanced tray (staple::DisplayTray), a small tab at the display's bottom-left that slides
-// out eq1's floating card over the display's foot, the controls on it in captioned groups (staple::ControlGroups):
-// Timing (Lookahead, Attack, and Release with its Auto icon above it), Channel Linking (Transients, with Release Link on
-// its ring), Inflate (Effect, with Curve on its ring) and Clip. The rings are plugkit's ParameterRing (Pat, Dec 14: one
-// knob for a value in its centre and another around it, as eq1's band Gain with its Dynamic Range ring). The tray covers only the display, never the meters. Whether it is open the processor holds and
-// saves with the session, in no Preset, A/B side or undo step (PluginProcessor::trayOpen). The set-once options (Style,
-// True Peak, Oversampling, Dither, the DC Filter) are the bottom bar's.
+// The Full view, where every instance opens (limiter1#26): the display (Display.h) across the top, the Gain Reduction,
+// Output and Loudness meters at its right, and the refined strip (Strip.h) along the bottom: Gain | Style over Timing |
+// Channel Linking, Inflate and Clip | Ceiling. The Ceiling is also the display's Ceiling Line.
 //
-// The Compact view has no display: Gain and Ceiling as big knobs either side of the tray's controls but Clip (each view
-// its own ControlSet, the same names and behaviour), and the meters lying under them.
+// The Compact view (limiter1#27): the same strip at Pro-L 2's measured Compact tiers across the top, and under it the
+// meters lying down, the output's peaks and the Gain Reduction, with the scale chip at their left (plugkit#396: -48,
+// -32, -16 dB, K-14, or Loudness, which shows the lying Loudness Panel with its own Target chip and Match). The chip is
+// the editor's own choice, kept in no session.
+//
+// Each view has its own Strip, the same names and behaviour (the suite's rule: one view's users understand the other).
 
-#include "ControlSet.h"
 #include "Display.h"
+#include "Strip.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LevelHistory.h"
@@ -26,17 +23,8 @@
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
-#include "plugkit/ui/staple/controls/CompactRow.h"
-#include "plugkit/ui/staple/controls/ControlGroups.h"
-#include "plugkit/ui/staple/controls/ControlSlab.h"
-#include "plugkit/ui/staple/controls/DisplayTray.h"
-#include "plugkit/ui/staple/controls/FaderColumn.h"
-#include "plugkit/ui/staple/controls/HeroControl.h"
-#include "plugkit/ui/staple/controls/IconButton.h"
-#include "plugkit/ui/staple/controls/LabelledKnob.h"
-#include "plugkit/ui/staple/controls/ParameterRing.h"
+#include "plugkit/ui/staple/controls/MenuChip.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
-#include "plugkit/ui/staple/controls/SegmentedSwitch.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -55,7 +43,7 @@ public:
 
     void resized() override;
 
-    // Which view it shows: the Compact view's big knobs and meters, or the Full view (the editor's, Session::View).
+    // Which view it shows: the Compact view's strip and lying meters, or the Full view (the editor's, Session::View).
     void setCompact (bool compact);
     bool isCompact() const { return compactShown; }
 
@@ -73,36 +61,22 @@ public:
     static juce::String targetShortName (Target target);
     static juce::String targetChipText (Target target);
     static juce::String targetLufsText (Target target);
-    staple::ControlSlab& controlSlab() { return slab; }
-    // The Full view's Gain fader down the display's left edge.
-    staple::FaderColumn& gainColumn() { return gainFaderColumn; }
-    // The Advanced tray at the display's bottom-left, and its controls (PluginProcessor::trayOpen).
-    staple::DisplayTray& advancedTray() { return tray; }
-    ControlSet& trayControls() { return trayed; }
-    staple::ControlGroups& trayGroups() { return trayed.groups(); }
-    bool isTrayOpen() const { return tray.isOpen(); }
-    void showTray (bool open, bool animate);
-    // The tray's knob on the host parameter with this ID (Lookahead, Attack, Release, Transient Link, Inflate Effect,
-    // Clip), and the rings on two of them: Release Link on Transients', Inflate Curve on Effect's.
-    staple::LabelledKnob& labelledKnob (const juce::String& parameterId);
-    staple::ParameterRing& releaseLinkRing() { return trayed.releaseLinkRing(); }
-    staple::ParameterRing& curveRing() { return trayed.curveRing(); }
-    staple::IconButton& autoReleaseButton() { return trayed.autoReleaseButton(); }
+    // Each view's strip, and the one showing.
+    Strip& fullStrip() { return fullControls; }
+    Strip& compactStrip() { return compactControls; }
+    Strip& strip() { return compactShown ? compactControls : fullControls; }
 
-    // The Compact view (Pro-L 2's compact layout): Gain and Ceiling as big knobs either side of the same controls as the
-    // tray's but Clip, on one slab; under it the meters lying down, the output's peaks and the Gain Reduction, or the
-    // Loudness Panel with its own Target chip and Match, as the TP | Loudness switch at their left picks (the editor's
-    // own choice, kept in no session).
-    staple::HeroControl& compactGainControl() { return bigGain; }
-    staple::HeroControl& compactCeilingControl() { return bigCeiling; }
-    ControlSet& compactControls() { return stripped; }
+    // The Compact view's lying meters: the output's peaks and the Gain Reduction, or the Loudness Panel with its own
+    // Target chip and Match, as the scale chip at their left picks.
     plugkit::ui::PeakMeter& compactPeakMeter() { return lyingOutput; }
     plugkit::ui::PeakMeter& compactReductionMeter() { return lyingReduction; }
     plugkit::ui::LoudnessPanel& compactLoudnessMeter() { return lyingLoudness; }
     staple::ChoiceChip& compactTargetChip() { return lyingTarget; }
     staple::PillButton& compactMatchButton() { return lyingMatch; }
-    staple::SegmentedSwitch& compactMeterSwitch() { return meterSwitch; }
-    bool compactShowsLoudness() const { return compactLoudness; }
+    staple::MenuChip& compactScaleChip() { return scaleChip; }
+    int compactScale() const { return scaleIndex; }
+    void setCompactScale (int index);
+    bool compactShowsLoudness() const;
     void showCompactLoudness (bool loudness);
 
     static constexpr int metersGap = 8;
@@ -112,8 +86,8 @@ public:
     static constexpr int lyingMeterHeight = 34, lyingGap = 10;
 
 private:
-    // Follows the processor: the big knobs' readings, the display's Gain Reduction, and the tray and the loudness column a
-    // restored session opens or closes.
+    // Follows the processor: the display's Gain Reduction, Match's reach, and the loudness column a restored session
+    // opens or closes.
     void tick (double seconds) override;
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // Shows what the view calls for.
@@ -123,7 +97,6 @@ private:
     void layOutCompact (juce::Rectangle<int> area);
     int metersWidth() const;
     void showLoudness (bool shown);
-    void fitTray (int displayWidth);
 
     PluginProcessor& processor;
     Display picture;
@@ -137,23 +110,14 @@ private:
     staple::ChoiceChip target;
     staple::PillButton match { "Match" }, loudnessShown { "Loudness" };
     bool loudnessColumnShown = true;
-    staple::ControlSlab slab { staple::ControlSlab::Shape::bell };
-
-    staple::FaderColumn gainFaderColumn;
-    std::unique_ptr<staple::ThresholdAttachment> gainFaderAttachment;
-    ControlSet trayed;
-    staple::DisplayTray tray { "Advanced" };
-    bool trayShown = false;
-
-    staple::HeroControl bigGain, bigCeiling;
-    juce::SliderParameterAttachment bigGainAttachment, bigCeilingAttachment;
-    ControlSet stripped;
+    Strip fullControls, compactControls;
     plugkit::ui::PeakMeter lyingOutput, lyingReduction;
     plugkit::ui::LoudnessPanel lyingLoudness;
     staple::ChoiceChip lyingTarget;
     staple::PillButton lyingMatch { "Match" };
-    staple::SegmentedSwitch meterSwitch;
-    bool compactShown = false, compactLoudness = false;
+    staple::MenuChip scaleChip;
+    int scaleIndex = 1;
+    bool compactShown = false;
 };
 
 } // namespace limiter1
