@@ -97,23 +97,23 @@ TEST_CASE ("Every main control's name is under it, and what it does shows in the
     CHECK (strip.shown().text == "How far ahead it sees a peak coming");
 }
 
-TEST_CASE ("The footer starts with Global Bypass, Bypassed beside it while on")
+TEST_CASE ("The header ends with Global Bypass, fixed in both states")
 {
     Editor host;
     auto& editor = dynamic_cast<limiter1::PluginEditor&> (*host.editor);
-    auto& bypass = editor.footer().globalBypass();
-    auto& output = editor.footer().outputReadout();
+    auto& bypass = editor.header().globalBypass();
+    const auto right = editor.header().getWidth() - 6;
     CHECK (bypass.isShowing());
     CHECK (bypass.button().getTitle() == "Global Bypass");
-    CHECK (bypass.getX() <= staple::tokens::footer::inset);
-    CHECK (bypass.getRight() < output.getX());
-    CHECK_FALSE (bypass.isBypassedLabelShown());
+    CHECK (editor.header().isParentOf (&bypass));
+    CHECK (bypass.getRight() == right);
+    CHECK_FALSE (bypass.isBypassed());
 
     host.set (limiter1::parameters::globalBypassId, 1.0f);
-    host.settleUntil ([&] { return bypass.isBypassedLabelShown(); });
+    host.settleUntil ([&] { return bypass.isBypassed(); });
     CHECK (bypass.button().getToggleState());
-    CHECK (bypass.getWidth() == bypass.getIdealWidth());
-    CHECK (bypass.getRight() < output.getX());
+    CHECK (bypass.getWidth() == bypass.buttonSize);
+    CHECK (bypass.getRight() == right);
 }
 
 TEST_CASE ("Cmd-B toggles Global Bypass, as one undo step")

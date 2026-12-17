@@ -21,7 +21,7 @@ namespace limiter1
 juce::String qualityText (const Settings& settings);
 
 // The footer along the editor's bottom, laid out with staple::tokens::footer as every plugin's is, holding only the
-// set-once options: Global Bypass at the far left, as in every plugin; at the right the Quality
+// set-once options: at the right the Quality
 // readout, which opens the Quality popover (True Peak Limiting, Oversampling, Dither with its Noise Shaping, DC Filter),
 // the Output readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output
 // Gain, Pan Mode, Output Pan and Phase Invert), plugkit's Full | Compact switch and the UI Scale menu. Tab goes left to

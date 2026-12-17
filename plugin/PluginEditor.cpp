@@ -26,7 +26,6 @@ plugkit::ui::OutputPopover::Options outputPopoverOptions()
 plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 {
     plugkit::ui::PluginFooter::Config config;
-    config.globalBypassId = parameters::globalBypassId;
     config.outputGainId = parameters::outputGainId;
     config.read = [&p] {
         const auto settings = p.heldSettings();
@@ -71,7 +70,7 @@ Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.ses
     refresh();
 }
 
-std::vector<juce::Component*> Footer::items() { return { &globalBypass(), &quality, &outputReadout(), &viewSwitch(), &uiScaleMenu() }; }
+std::vector<juce::Component*> Footer::items() { return { &quality, &outputReadout(), &viewSwitch(), &uiScaleMenu() }; }
 
 bool Footer::tickItems (const Reading& reading)
 {
