@@ -249,11 +249,11 @@ TEST_CASE ("The Loudness toggle hides the loudness column, widening the graph, k
     CHECK_FALSE (bodyOf (host).loudnessMeter().isVisible());
 }
 
-TEST_CASE ("The bottom bar, left to right: Global Bypass, the Quality readout, then the Output readout, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
+TEST_CASE ("The bottom bar, left to right: the Quality readout, then the Output readout, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
 {
     Editor host;
     auto& footer = footerOf (host);
-    const std::vector<juce::Component*> order { &footer.globalBypass(), &footer.qualityReadout(), &footer.outputReadout(),
+    const std::vector<juce::Component*> order { &footer.qualityReadout(), &footer.outputReadout(),
                                                 &footer.viewSwitch(), &footer.uiScaleMenu() };
     CHECK (footer.items() == order);
     const auto compact = GENERATE (false, true);
@@ -266,7 +266,7 @@ TEST_CASE ("The bottom bar, left to right: Global Bypass, the Quality readout, t
     editorOf (host).setSize (window.minimum.x, window.minimum.y);
     host.set (ids::ditherId, static_cast<float> (limiter1::DitherDepth::bits24));
     host.set (ids::globalBypassId, 1.0f);
-    host.settleUntil ([&] { return footer.globalBypass().isBypassedLabelShown() && footer.qualityReadout().getButtonText().contains ("24 bit"); });
+    host.settleUntil ([&] { return editorOf (host).header().globalBypass().isBypassedLabelShown() && footer.qualityReadout().getButtonText().contains ("24 bit"); });
     host.settle();
     for (size_t i = 0; i < order.size(); ++i)
     {
