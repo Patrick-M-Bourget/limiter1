@@ -7,7 +7,7 @@ It has two views, picked on the bottom bar's Full | Compact switch or under View
 ## Layout
 
 - `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it): the DC filter, plugkit's two-stage limiter with Inflate, Curve and Clip, plugkit's Output section (Output Gain, Output Pan, Pan Mode and Phase Invert, as eq1's, without Auto Gain, since Unity does that job), played inside the limiter just before its catch so nothing passes the Ceiling, Dither and Global Bypass. It reports its latency (Lookahead, Oversampling and True Peak) and the level records the editor reads.
-- `plugin/`: the Plugin Shell. The host parameters (`Parameters.*`), the processor with its Session (Presets, A/B Compare, undo and redo), Unity, Delta and Match, and the editor on plugkit's Editor Shell: the display (`Display.*`: the Peak History Graph, the Ceiling Line and the top bar with the State Light, Unity and Delta), the meters and controls (`Body.*`), the footer (`PluginEditor.*`) and its Quality popover (`QualityPopover.*`).
+- `plugin/`: the Plugin Shell. The host parameters (`Parameters.*`), the processor with its Session (Presets, A/B Compare, undo and redo), Unity, Delta and Match, and the editor on plugkit's Editor Shell: the display (`Display.*`: the Peak History Graph, the Ceiling Line and the top bar with the State Light, Unity and Delta), the meters and controls (`Body.*`), the footer (`PluginEditor.*`) and its Quality popover (`plugkit::ui::QualityPopover`).
 - `presets/factory/`: the eleven Factory Presets, in five groups, bundled into the plugin.
 - `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU.
 

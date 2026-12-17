@@ -2,7 +2,7 @@
 
 #include "Body.h"
 #include "PluginProcessor.h"
-#include "QualityPopover.h"
+#include "plugkit/ui/QualityPopover.h"
 #include "plugkit/ui/FooterReadout.h"
 #include "plugkit/ui/EditorShell.h"
 #include "plugkit/ui/FooterSelector.h"
@@ -16,6 +16,9 @@
 
 namespace limiter1
 {
+
+// The footer keeps the product wording for oversampling Off ("No OS").
+juce::String qualityText (const Settings& settings);
 
 // The footer along the editor's bottom, laid out with staple::tokens::footer as every plugin's is, holding only the
 // set-once options: Global Bypass at the far left, as in every plugin; at the right the Quality
@@ -31,7 +34,7 @@ public:
     explicit Footer (PluginProcessor& processor);
 
     plugkit::ui::FooterReadout& qualityReadout() { return quality; }
-    QualityPopover& qualityPopover() { return qualityCard; }
+    plugkit::ui::QualityPopover& qualityPopover() { return qualityCard; }
 
     // The footer's pieces, left to right, which is Tab's order too.
     std::vector<juce::Component*> items();
@@ -41,7 +44,7 @@ private:
 
     PluginProcessor& processor;
     plugkit::ui::FooterReadout quality { "Quality", "Quality", "True Peak, Oversampling, Dither and DC Filter. Click to change them." };
-    QualityPopover qualityCard;
+    plugkit::ui::QualityPopover qualityCard;
 };
 
 // limiter1's editor: plugkit's Editor Shell (the header, the Preset browser, A/B Compare, undo and redo, the UI Scale

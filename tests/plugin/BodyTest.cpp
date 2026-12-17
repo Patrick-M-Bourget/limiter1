@@ -310,9 +310,10 @@ TEST_CASE ("The Quality readout opens the Quality popover: True Peak, Oversampli
     auto& popover = footer.qualityPopover();
     CHECK_FALSE (popover.isOpen());
     click (footer.qualityReadout());
-    host.settle();
+    host.settleAnimations();
     REQUIRE (popover.isOpen());
     CHECK (footer.qualityReadout().isOpen());
+    writeShot (host, "quality");
     const std::vector<juce::Component*> rows { &popover.truePeakButton(), &popover.oversamplingSelector(), &popover.ditherSelector(),
                                                &popover.dcFilterButton() };
     for (size_t i = 0; i < rows.size(); ++i)
@@ -349,6 +350,48 @@ TEST_CASE ("The Quality readout opens the Quality popover: True Peak, Oversampli
     CHECK (popover.truePeakButton().getToggleState());
 }
 
+TEST_CASE ("Quality survives session restore and editor teardown with the popover open")
+{
+    Editor host;
+    host.set (ids::truePeakId, 0.0f);
+    host.set (ids::oversamplingId, static_cast<float> (limiter1::Oversampling::x1));
+    host.set (ids::ditherId, static_cast<float> (limiter1::DitherDepth::bits24));
+    host.set (ids::noiseShapingId, static_cast<float> (limiter1::NoiseShaping::strong));
+    host.set (ids::dcFilterId, 0.0f);
+    const auto session = savedSession (host.processor);
+    auto& footer = footerOf (host);
+    click (footer.qualityReadout());
+    host.settle();
+    auto& card = footer.qualityPopover();
+    REQUIRE (card.isOpen());
+    click (card.truePeakButton());
+    click (card.dcFilterButton());
+    card.oversamplingSelector().chip().pick (static_cast<int> (limiter1::Oversampling::x8));
+    card.ditherSelector().chip().pick (0);
+    host.set (ids::noiseShapingId, static_cast<float> (limiter1::NoiseShaping::flat));
+    host.processor.setStateInformation (session.getData(), static_cast<int> (session.getSize()));
+    host.settle();
+    CHECK_FALSE (card.truePeakButton().getToggleState());
+    CHECK_FALSE (card.dcFilterButton().getToggleState());
+    CHECK (card.oversamplingSelector().chip().getButtonText() == "Off");
+    CHECK (card.ditherSelector().chip().getButtonText() == "24 bit (Strong)");
+    CHECK (footer.qualityReadout().getButtonText() == juce::String::fromUTF8 ("No OS \xc2\xb7 24 bit"));
+    REQUIRE (card.isOpen());
+    reopen (host);
+    auto& next = footerOf (host);
+    CHECK_FALSE (next.qualityPopover().isOpen());
+    click (next.qualityReadout());
+    host.settle();
+    auto& reopened = next.qualityPopover();
+    REQUIRE (reopened.isOpen());
+    CHECK (reopened.ditherSelector().chip().getButtonText() == "24 bit (Strong)");
+    CHECK_FALSE (staple::helpAt (&reopened.truePeakButton()).isEmpty());
+    reopened.truePeakButton().grabKeyboardFocus();
+    CHECK (reopened.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+    CHECK_FALSE (reopened.isOpen());
+    CHECK (next.qualityReadout().hasKeyboardFocus (true));
+}
+
 TEST_CASE ("Dither is one dropdown that sets Noise Shaping with it, as one undo step, read as 16 bit (Light)")
 {
     Editor host;
@@ -364,7 +407,7 @@ TEST_CASE ("Dither is one dropdown that sets Noise Shaping with it, as one undo 
     CHECK (chip.widestIdealWidth() >= chip.widestIdealWidth (juce::StringArray { "16 bit (Strong)", "24 bit (Strong)", "16 bit (Light)", "24 bit (Light)" }));
 
     const int steps = history.undoSteps();
-    chip.pick (limiter1::QualityPopover::ditherCode (limiter1::DitherDepth::bits16, limiter1::NoiseShaping::strong));
+    chip.pick (plugkit::ui::QualityPopover::ditherCode (static_cast<int> (limiter1::DitherDepth::bits16), static_cast<int> (limiter1::NoiseShaping::strong)));
     CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::bits16));
     CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
     CHECK (history.undoSteps() == steps + 1);
