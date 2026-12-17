@@ -70,7 +70,17 @@ Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.ses
     refresh();
 }
 
-std::vector<juce::Component*> Footer::items() { return { &quality, &outputReadout(), &viewSwitch(), &uiScaleMenu() }; }
+std::vector<juce::Component*> Footer::items()
+{
+    std::vector<juce::Component*> visible;
+    for (auto* item : getChildren())
+        if (item->isVisible() && item->getExplicitFocusOrder() > 0)
+            visible.push_back (item);
+    std::sort (visible.begin(), visible.end(), [] (auto* a, auto* b) {
+        return a->getExplicitFocusOrder() < b->getExplicitFocusOrder();
+    });
+    return visible;
+}
 
 bool Footer::tickItems (const Reading& reading)
 {
@@ -97,6 +107,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     // session's view, and the other follows it on the tick.
     footerComponent.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
     footerComponent.viewSwitch().onPicked = [this] { applyUiScale(); };
+    bodyComponent.display().attachFooter (footerComponent, bodyComponent.loudnessToggle());
     open (footerComponent);
 }
 
