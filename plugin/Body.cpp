@@ -276,6 +276,7 @@ void Body::showWhatIsOpen()
                                 static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&outputLabel),
                                 static_cast<juce::Component*> (&loudnessShown) })
         c->setVisible (full);
+    picture.speedChip().setVisible (full);
     loudness.setVisible (full && loudnessColumnShown);
     compactControls.setVisible (compactShown);
     scaleChip.setVisible (compactShown);
@@ -300,20 +301,13 @@ void Body::tick (double)
 
 int Body::metersWidth() const
 {
-    const int levels = meterWidth + metersGap + inputWidth + metersGap + meterWidth;
+    const int levels = meterWidth + metersGap + meterWidth;
     return loudnessColumnShown ? levels + metersGap + plugkit::ui::LoudnessPanel::standingWidth : levels;
 }
 
 void Body::placeMeters (juce::Rectangle<int> meters)
 {
-    // The Loudness toggle at the column's foot; over it, Gain Reduction, the input and the output, each with its label
-    // under it, and the Loudness Panel at the right.
-    const int toggleWidth = loudnessShown.idealWidth();
-    loudnessShown.setBounds (meters.removeFromBottom (PillButton::compactHeight).withSizeKeepingCentre (toggleWidth, PillButton::compactHeight)
-                                 .withX (meters.getRight() - toggleWidth));
-    meters.removeFromBottom (metersGap);
     for (auto [meter, label, width] : { std::tuple<juce::Component*, juce::Component*, int> { &gainReduction, &gainReductionLabel, meterWidth },
-                                        std::tuple<juce::Component*, juce::Component*, int> { &input, &inputLabel, inputWidth },
                                         std::tuple<juce::Component*, juce::Component*, int> { &output, &outputLabel, meterWidth } })
     {
         auto strip = meters.removeFromLeft (width);
@@ -351,6 +345,10 @@ void Body::resized()
     // The strip along the bottom, full width; above it the display, the meters at its right.
     fullControls.setBounds (area.removeFromBottom (fullControls.idealHeight()));
     area.removeFromBottom (layout::gap);
+    auto left = area.removeFromLeft (inputWidth);
+    inputLabel.setBounds (left.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
+    input.setBounds (left);
+    area.removeFromLeft (layout::gap);
     placeMeters (area.removeFromRight (metersWidth()));
     area.removeFromRight (layout::gap);
     picture.setBounds (area);

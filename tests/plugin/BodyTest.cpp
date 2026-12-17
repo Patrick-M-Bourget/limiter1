@@ -106,10 +106,10 @@ TEST_CASE ("The meter column: Gain Reduction, the input and output levels, and t
                                 static_cast<juce::Component*> (&out), static_cast<juce::Component*> (&loudness),
                                 static_cast<juce::Component*> (&body.loudnessToggle()) })
         CHECK (c->isShowing());
-    // Left to right, right of the graph, none overlapping.
+    // Input before the graph, reduction and output after it.
     CHECK (body.display().getRight() < gr.getX());
-    CHECK (gr.getRight() <= in.getX());
-    CHECK (in.getRight() <= out.getX());
+    CHECK (in.getRight() < body.display().getX());
+    CHECK (gr.getRight() <= out.getX());
     CHECK (out.getRight() <= loudness.getX());
     CHECK (loudness.getRight() <= body.getWidth());
     CHECK (loudness.getWidth() == plugkit::ui::LoudnessPanel::standingWidth);
@@ -225,8 +225,9 @@ TEST_CASE ("The Loudness toggle hides the loudness column, widening the graph, k
     auto& toggle = body.loudnessToggle();
     CHECK (toggle.getToggleState());
     CHECK (toggle.getButtonText() == "Loudness");
-    // Under the meters.
-    CHECK (toggle.getY() >= body.outputMeter().getBottom());
+    // In the shared footer, after the display speed selector.
+    CHECK (toggle.getParentComponent() == &footerOf (host));
+    CHECK (toggle.getX() > body.display().speedChip().getRight());
     const int graphWidth = body.display().getWidth();
     const int steps = host.processor.session().editHistory().undoSteps();
     click (toggle);
@@ -253,9 +254,10 @@ TEST_CASE ("The bottom bar, left to right: the Quality readout, then the Output 
 {
     Editor host;
     auto& footer = footerOf (host);
-    const std::vector<juce::Component*> order { &footer.qualityReadout(), &footer.outputReadout(),
-                                                &footer.viewSwitch(), &footer.uiScaleMenu() };
-    CHECK (footer.items() == order);
+    auto& display = bodyOf (host).display();
+    CHECK (display.unityButton().getParentComponent() == &footer);
+    CHECK (display.deltaButton().getParentComponent() == &footer);
+    CHECK (display.speedChip().getParentComponent() == &footer);
     const auto compact = GENERATE (false, true);
     CAPTURE (compact);
     host.processor.session().setView (compact ? plugkit::ui::Session::View::compact : plugkit::ui::Session::View::full);
@@ -268,6 +270,14 @@ TEST_CASE ("The bottom bar, left to right: the Quality readout, then the Output 
     host.set (ids::globalBypassId, 1.0f);
     host.settleUntil ([&] { return editorOf (host).header().globalBypass().isBypassed() && footer.qualityReadout().getButtonText().contains ("24 bit"); });
     host.settle();
+    std::vector<juce::Component*> order { &footer.qualityReadout(), &display.unityButton(), &display.deltaButton() };
+    if (! compact)
+    {
+        order.push_back (&display.speedChip());
+        order.push_back (&bodyOf (host).loudnessToggle());
+    }
+    order.insert (order.end(), { &footer.outputReadout(), &footer.viewSwitch(), &footer.uiScaleMenu() });
+    CHECK (footer.items() == order);
     for (size_t i = 0; i < order.size(); ++i)
     {
         CAPTURE (i, order[i]->getTitle());
@@ -821,7 +831,7 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the speed chip, the Ceiling L
     const auto order = [] (juce::Component& c) { return c.getExplicitFocusOrder(); };
     CHECK (order (display.unityButton()) < order (display.deltaButton()));
     CHECK (order (display.deltaButton()) < order (display.speedChip()));
-    CHECK (order (display.speedChip()) < order (display.ceilingLine()));
+    CHECK (order (display.speedChip()) < order (body.loudnessToggle()));
     const auto tab = strip.tabOrder();
     for (size_t i = 0; i + 1 < tab.size(); ++i)
     {
@@ -832,7 +842,7 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the speed chip, the Ceiling L
     CHECK (tab.back() == &strip.ceiling().knob());
     CHECK (order (*tab.back()) < order (body.gainReductionMeter()));
     CHECK (order (body.outputMeter()) < order (body.loudnessMeter()));
-    CHECK (order (body.loudnessMeter()) < order (body.loudnessToggle()));
+    CHECK (body.loudnessToggle().getParentComponent() == &footerOf (host));
 }
 
 TEST_CASE ("The display's speed chip picks how fast the history scrolls, Medium to start")

@@ -3,7 +3,7 @@
 // limiter1's editor body, in plugkit's two views (Session::View, picked in the footer's Full | Compact switch or the UI
 // Scale menu), in the refined suite look Pat picked on the limiter1 Claude Design canvas (Dec 14: Full A, Compact A).
 //
-// The Full view, where every instance opens: the display (LimiterDisplay.h) across the top, the Gain Reduction,
+// The Full view, where every instance opens: the input meter before the display (LimiterDisplay.h), Gain Reduction,
 // Output and Loudness meters at its right, and the refined strip (LimiterStrip.h) along the bottom: Gain | Style over Timing |
 // Channel Linking, Inflate and Clip | Ceiling. The Ceiling is also the display's Ceiling Line.
 //
@@ -52,7 +52,7 @@ public:
 
     Display& display() { return picture; }
     // The meter column: Gain Reduction, the input and output levels, and the Loudness Panel with its Target chip and
-    // Match, the Loudness toggle under them.
+    // Match. Loudness visibility lives in the footer.
     plugkit::ui::PeakMeter& gainReductionMeter() { return gainReduction; }
     plugkit::ui::PeakMeter& inputMeter() { return input; }
     plugkit::ui::PeakMeter& outputMeter() { return output; }
