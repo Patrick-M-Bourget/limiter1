@@ -90,14 +90,18 @@ staple::ChoiceChip::Config targetChipConfig()
 Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
-      picture (p, history),
+      peaks (history, &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb, &LevelRecord::leftInputDb, &LevelRecord::rightInputDb,
+             p, *p.parameterState().getRawParameterValue (ids::globalBypassId)),
+      picture (peaks, parameter (ids::ceilingId),
+               { [&p] { return p.unityOn(); }, [&p] { return p.deltaOn(); }, [&p] { return p.getMainBusNumOutputChannels() == 1; },
+                 [&p] (bool on) { p.setUnity (on); }, [&p] (bool on) { p.setDelta (on); } }),
       gainReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", reductionConfig()),
       input (history, { &LevelRecord::leftInputDb, &LevelRecord::rightInputDb }, "Input", levelConfig (false)),
       output (history, { &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb }, "Output", levelConfig (true, heldColour (p))),
       loudness (p, { .targetShortName = [&p] { return targetShortName (p.heldSettings().target); } }),
       target (*p.parameterState().getParameter (ids::targetId), p.session().editHistory(), targetChipConfig()),
-      fullControls (p, Strip::Variant::full),
-      compactControls (p, Strip::Variant::compact),
+      fullControls (stripParameters(), Strip::Variant::full, [&p] (int index) { p.chooseStyle (static_cast<Style> (index)); }),
+      compactControls (stripParameters(), Strip::Variant::compact, [&p] (int index) { p.chooseStyle (static_cast<Style> (index)); }),
       lyingOutput (history, { &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb }, "Output", lyingLevelConfig (p)),
       lyingReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", lyingReductionConfig()),
       lyingLoudness (p, { .orientation = plugkit::ui::LoudnessPanel::Orientation::lying,
@@ -107,6 +111,13 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                  [this] { return scaleIndex; }, [this] (int index) { setCompactScale (index); })
 {
     setName ("Body");
+    // Keep captions on the published PlugKit pin until its next update.
+    for (auto* controls : { &fullControls, &compactControls })
+    {
+        controls->gain().setFaceCaption (controls->gain().labelText());
+        controls->ceiling().setFaceCaption (controls->ceiling().labelText());
+    }
+    peaks.setLoudnessLine ([&p] { return p.readLoudness().shortTerm; });
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainReduction),
                                 static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&input),
                                 static_cast<juce::Component*> (&inputLabel), static_cast<juce::Component*> (&output),
@@ -171,6 +182,14 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
 }
 
 Body::~Body() = default;
+
+Strip::Parameters Body::stripParameters()
+{
+    return { parameter (ids::gainId), parameter (ids::ceilingId), parameter (ids::lookaheadId), parameter (ids::attackId),
+             parameter (ids::releaseId), parameter (ids::transientLinkId), parameter (ids::releaseLinkId), parameter (ids::inflateEffectId),
+             parameter (ids::inflateCurveId), parameter (ids::clipId), parameter (ids::autoReleaseId), parameter (ids::truePeakId),
+             dynamic_cast<juce::AudioParameterChoice&> (parameter (ids::styleId)) };
+}
 
 juce::RangedAudioParameter& Body::parameter (const juce::String& id)
 {

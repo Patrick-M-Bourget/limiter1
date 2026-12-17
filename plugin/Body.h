@@ -3,8 +3,8 @@
 // limiter1's editor body, in plugkit's two views (Session::View, picked in the footer's Full | Compact switch or the UI
 // Scale menu), in the refined suite look Pat picked on the limiter1 Claude Design canvas (Dec 14: Full A, Compact A).
 //
-// The Full view, where every instance opens: the display (Display.h) across the top, the Gain Reduction,
-// Output and Loudness meters at its right, and the refined strip (Strip.h) along the bottom: Gain | Style over Timing |
+// The Full view, where every instance opens: the display (LimiterDisplay.h) across the top, the Gain Reduction,
+// Output and Loudness meters at its right, and the refined strip (LimiterStrip.h) along the bottom: Gain | Style over Timing |
 // Channel Linking, Inflate and Clip | Ceiling. The Ceiling is also the display's Ceiling Line.
 //
 // The Compact view: the same strip at Pro-L 2's measured Compact tiers across the top, and under it the
@@ -14,8 +14,8 @@
 //
 // Each view has its own Strip, the same names and behaviour (the suite's rule: one view's users understand the other).
 
-#include "Display.h"
-#include "Strip.h"
+#include "plugkit/ui/LimiterDisplay.h"
+#include "plugkit/ui/LimiterStrip.h"
 #include "PluginProcessor.h"
 #include "plugkit/ui/EditorTick.h"
 #include "plugkit/ui/LevelHistory.h"
@@ -34,6 +34,9 @@
 
 namespace limiter1
 {
+using Display = plugkit::ui::LimiterDisplay;
+using Strip = plugkit::ui::LimiterStrip;
+
 
 class Body final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
@@ -99,6 +102,7 @@ private:
     void showLoudness (bool shown);
 
     PluginProcessor& processor;
+    plugkit::ui::PeakHistoryGraph peaks;
     Display picture;
     plugkit::ui::PeakMeter gainReduction;
     plugkit::ui::MeterLabel gainReductionLabel { "GR" };
@@ -110,6 +114,7 @@ private:
     staple::ChoiceChip target;
     staple::PillButton match { "Match" }, loudnessShown { "Loudness" };
     bool loudnessColumnShown = true;
+    Strip::Parameters stripParameters();
     Strip fullControls, compactControls;
     plugkit::ui::PeakMeter lyingOutput, lyingReduction;
     plugkit::ui::LoudnessPanel lyingLoudness;
