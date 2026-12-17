@@ -26,7 +26,6 @@ target_sources(limiter1 PRIVATE
     Body.cpp
     Strip.cpp
     Display.cpp
-    QualityPopover.cpp
     Parameters.cpp
     PluginEditor.cpp
     PluginProcessor.cpp)

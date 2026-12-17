@@ -38,8 +38,33 @@ plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 }
 } // namespace
 
+juce::String qualityText (const Settings& settings)
+{
+    juce::StringArray parts;
+    if (settings.truePeak)
+        parts.add ("TP");
+    switch (settings.oversampling)
+    {
+        case Oversampling::x1: parts.add ("No OS"); break;
+        case Oversampling::x2: parts.add ("2x"); break;
+        case Oversampling::x4: parts.add ("4x"); break;
+        case Oversampling::x8: parts.add ("8x"); break;
+    }
+    if (settings.dither != DitherDepth::off)
+        parts.add (settings.dither == DitherDepth::bits16 ? "16 bit" : "24 bit");
+    if (settings.dcFilter)
+        parts.add ("DC");
+    return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
+}
+
 // The Quality summary ("TP · 4x · DC") beside Global Bypass, as on the Full A artboard.
-Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)), processor (p), qualityCard (p)
+Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)), processor (p),
+      qualityCard ({ *p.parameterState().getParameter (parameters::truePeakId),
+                     *p.parameterState().getParameter (parameters::oversamplingId),
+                     *p.parameterState().getParameter (parameters::ditherId),
+                     *p.parameterState().getParameter (parameters::noiseShapingId),
+                     *p.parameterState().getParameter (parameters::dcFilterId) },
+                   p.session().editHistory())
 {
     qualityCard.attachTo (quality, *this);
     addLeft (quality);
