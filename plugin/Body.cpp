@@ -111,12 +111,6 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                  [this] { return scaleIndex; }, [this] (int index) { setCompactScale (index); })
 {
     setName ("Body");
-    // Keep captions on the published PlugKit pin until its next update.
-    for (auto* controls : { &fullControls, &compactControls })
-    {
-        controls->gain().setFaceCaption (controls->gain().labelText());
-        controls->ceiling().setFaceCaption (controls->ceiling().labelText());
-    }
     peaks.setLoudnessLine ([&p] { return p.readLoudness().shortTerm; });
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainReduction),
                                 static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&input),
