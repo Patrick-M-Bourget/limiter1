@@ -249,7 +249,7 @@ TEST_CASE ("The Loudness toggle hides the loudness column, widening the graph, k
     CHECK_FALSE (bodyOf (host).loudnessMeter().isVisible());
 }
 
-TEST_CASE ("The bottom bar, left to right: Global Bypass, the Quality readout, then the Output readout, Full | Compact and UI Scale, in both views, none overlapping or clipped at the narrowest")
+TEST_CASE ("The bottom bar, left to right: Global Bypass, the Quality readout, then the Output readout, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
 {
     Editor host;
     auto& footer = footerOf (host);
@@ -432,12 +432,12 @@ TEST_CASE ("Dither is one dropdown that sets Noise Shaping with it, as one undo 
     CHECK (chip.getButtonText() == "24 bit (Flat)");
 }
 
-TEST_CASE ("The bar's Full | Compact switch and the UI Scale menu's View section switch the view, and each follows the other")
+TEST_CASE ("The bar's view icon and the UI Scale menu's View section switch the view, and each follows the other")
 {
     Editor host;
     auto& footer = footerOf (host);
     auto& session = host.processor.session();
-    click (footer.viewSwitch().switcher().segment (1));
+    click (footer.viewSwitch());
     host.settleUntil ([&] { return bodyOf (host).isCompact(); });
     CHECK (session.view() == plugkit::ui::Session::View::compact);
     CHECK (bodyOf (host).isCompact());
