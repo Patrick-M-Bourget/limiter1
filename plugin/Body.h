@@ -23,7 +23,7 @@
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/PeakMeter.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
-#include "plugkit/ui/staple/controls/MenuChip.h"
+#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -76,7 +76,7 @@ public:
     plugkit::ui::LoudnessPanel& compactLoudnessMeter() { return lyingLoudness; }
     staple::ChoiceChip& compactTargetChip() { return lyingTarget; }
     staple::PillButton& compactMatchButton() { return lyingMatch; }
-    staple::MenuChip& compactScaleChip() { return scaleChip; }
+    staple::ChoiceChip& compactScaleChip() { return scaleChip; }
     int compactScale() const { return scaleIndex; }
     void setCompactScale (int index);
     bool compactShowsLoudness() const;
@@ -120,7 +120,7 @@ private:
     plugkit::ui::LoudnessPanel lyingLoudness;
     staple::ChoiceChip lyingTarget;
     staple::PillButton lyingMatch { "Match" };
-    staple::MenuChip scaleChip;
+    staple::ChoiceChip scaleChip;
     int scaleIndex = 1;
     bool compactShown = false;
 };

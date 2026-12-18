@@ -267,7 +267,7 @@ void Body::showWhatIsOpen()
                                 static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&outputLabel),
                                 static_cast<juce::Component*> (&loudnessShown) })
         c->setVisible (full);
-    picture.speedChip().setVisible (full);
+    picture.speedSelector().setVisible (full);
     loudness.setVisible (full && loudnessColumnShown);
     compactControls.setVisible (compactShown);
     scaleChip.setVisible (compactShown);
