@@ -25,15 +25,7 @@ plugkit::ui::OutputPopover::Options outputPopoverOptions()
 
 plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 {
-    plugkit::ui::PluginFooter::Config config;
-    config.outputGainId = parameters::outputGainId;
-    config.read = [&p] {
-        const auto settings = p.heldSettings();
-        return plugkit::ui::PluginFooter::Reading { settings.output.gainDb, settings.globalBypass };
-    };
-    config.popover = outputPopoverOptions();
-    config.viewSwitch = true;
-    return config;
+    return plugkit::ui::PluginFooter::Config::standardOutput (p.parameterState(), parameters::globalBypassId, outputPopoverOptions());
 }
 } // namespace
 
