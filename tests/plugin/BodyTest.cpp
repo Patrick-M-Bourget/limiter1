@@ -227,7 +227,7 @@ TEST_CASE ("The Loudness toggle hides the loudness column, widening the graph, k
     CHECK (toggle.getButtonText() == "Loudness");
     // In the shared footer, after the display speed selector.
     CHECK (toggle.getParentComponent() == &footerOf (host));
-    CHECK (toggle.getX() > body.display().speedChip().getRight());
+    CHECK (toggle.getX() > body.display().speedSelector().getRight());
     const int graphWidth = body.display().getWidth();
     const int steps = host.processor.session().editHistory().undoSteps();
     click (toggle);
@@ -257,7 +257,7 @@ TEST_CASE ("The bottom bar, left to right: the Quality readout, then the Output 
     auto& display = bodyOf (host).display();
     CHECK (display.unityButton().getParentComponent() == &footer);
     CHECK (display.deltaButton().getParentComponent() == &footer);
-    CHECK (display.speedChip().getParentComponent() == &footer);
+    CHECK (display.speedSelector().getParentComponent() == &footer);
     const auto compact = GENERATE (false, true);
     CAPTURE (compact);
     host.processor.session().setView (compact ? plugkit::ui::Session::View::compact : plugkit::ui::Session::View::full);
@@ -273,7 +273,7 @@ TEST_CASE ("The bottom bar, left to right: the Quality readout, then the Output 
     std::vector<juce::Component*> order { &footer.qualityReadout(), &display.unityButton(), &display.deltaButton() };
     if (! compact)
     {
-        order.push_back (&display.speedChip());
+        order.push_back (&display.speedSelector());
         order.push_back (&bodyOf (host).loudnessToggle());
     }
     order.insert (order.end(), { &footer.outputReadout(), &footer.viewSwitch(), &footer.uiScaleMenu() });
@@ -682,11 +682,11 @@ TEST_CASE ("The Compact view: the strip at Pro-L's Compact tiers across the top,
     // The chip zooms the meters (-32 dB to start), or shows the Loudness Panel in their place.
     CHECK (chip.getButtonText() == "-32 dB");
     CHECK_FALSE (body.compactShowsLoudness());
-    chip.choose (0);
+    chip.pick (0);
     host.settle();
     CHECK (body.compactScale() == 0);
     CHECK (chip.getButtonText() == "-48 dB");
-    chip.choose (chip.getChoices().size() - 1);
+    chip.pick (chip.menu().getNumItems() - 1);
     host.settle();
     CHECK (body.compactShowsLoudness());
     CHECK (body.compactLoudnessMeter().isShowing());
@@ -830,8 +830,8 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the speed chip, the Ceiling L
     auto& strip = body.fullStrip();
     const auto order = [] (juce::Component& c) { return c.getExplicitFocusOrder(); };
     CHECK (order (display.unityButton()) < order (display.deltaButton()));
-    CHECK (order (display.deltaButton()) < order (display.speedChip()));
-    CHECK (order (display.speedChip()) < order (body.loudnessToggle()));
+    CHECK (order (display.deltaButton()) < order (display.speedSelector()));
+    CHECK (order (display.speedSelector()) < order (body.loudnessToggle()));
     const auto tab = strip.tabOrder();
     for (size_t i = 0; i + 1 < tab.size(); ++i)
     {
@@ -849,11 +849,11 @@ TEST_CASE ("The display's speed chip picks how fast the history scrolls, Medium 
 {
     Editor host;
     auto& display = bodyOf (host).display();
-    CHECK (display.speedChip().getButtonText() == "Display: Medium");
-    display.speedChip().choose (0);
+    CHECK (display.speedSelector().chip().getButtonText() == "Medium");
+    display.speedSelector().chip().pick (0);
     host.settle();
     CHECK (display.graph().speed() == plugkit::ui::PeakHistoryGraph::Speed::fast);
-    CHECK (display.speedChip().getButtonText() == "Display: Fast");
+    CHECK (display.speedSelector().chip().getButtonText() == "Fast");
 }
 
 TEST_CASE ("Snapshots: the Full view at its default size, its narrowest and the artboard's 1200 x 812, without the Loudness Panel and in Delta, then the Compact view with each of its meters, limiting a beat")
