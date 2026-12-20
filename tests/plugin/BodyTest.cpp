@@ -607,11 +607,12 @@ void checkStrip (limiter1::Strip& strip)
     CHECK (lines[1] < dials[4].getX());
     CHECK (dials[6].getRight() < lines[2]);
     CHECK (lines[2] < dials[7].getX());
-    // Style over Timing, Auto over Release, inside the strip.
+    // Style over Timing, Auto at the upper right of Release, inside the strip.
     CHECK (strip.style().getBounds().getBottom() <= dials[2].getY());
     CHECK (strip.style().getX() < dials[2].getCentreX());
     CHECK (strip.style().getRight() > dials[2].getCentreX());
-    CHECK (strip.autoReleaseButton().getBounds().getBottom() <= dials[3].getY());
+    CHECK (strip.autoReleaseButton().getX() > dials[3].getCentreX());
+    CHECK (strip.autoReleaseButton().getBottom() < dials[3].getCentreY());
     CHECK (strip.getLocalBounds().contains (strip.autoReleaseButton().getBounds()));
     CHECK (strip.getLocalBounds().contains (strip.style().getBounds()));
 }
