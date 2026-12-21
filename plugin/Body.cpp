@@ -14,7 +14,6 @@
 namespace limiter1
 {
 
-namespace layout = staple::tokens::layout;
 namespace ids = parameters;
 namespace valueText = plugkit::ui::valueText;
 using staple::PillButton;
@@ -290,59 +289,17 @@ void Body::tick (double)
     picture.setGainReduction (gainReduction.shownDb (0));
 }
 
-int Body::metersWidth() const
-{
-    const int levels = meterWidth + metersGap + meterWidth;
-    return loudnessColumnShown ? levels + metersGap + plugkit::ui::LoudnessPanel::standingWidth : levels;
-}
-
-void Body::placeMeters (juce::Rectangle<int> meters)
-{
-    for (auto [meter, label, width] : { std::tuple<juce::Component*, juce::Component*, int> { &gainReduction, &gainReductionLabel, meterWidth },
-                                        std::tuple<juce::Component*, juce::Component*, int> { &output, &outputLabel, meterWidth } })
-    {
-        auto strip = meters.removeFromLeft (width);
-        meters.removeFromLeft (metersGap);
-        label->setBounds (strip.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
-        meter->setBounds (strip);
-    }
-    if (loudnessColumnShown)
-        loudness.setBounds (meters.withWidth (plugkit::ui::LoudnessPanel::standingWidth));
-}
-
-void Body::layOutCompact (juce::Rectangle<int> area)
-{
-    // The strip across the top, then the meters lying under it, the scale chip at their left.
-    compactControls.setBounds (area.removeFromTop (compactControls.idealHeight()));
-    area.removeFromTop (lyingGap);
-    auto meters = area.removeFromTop (std::max (2 * lyingMeterHeight + lyingGap, plugkit::ui::LoudnessPanel::lyingHeight)).reduced (layout::gap, 0);
-    const int chipWidth = std::max (92, scaleChip.getIdealWidth());
-    scaleChip.setBounds (meters.removeFromLeft (chipWidth).removeFromTop (staple::tokens::footer::itemHeight));
-    meters.removeFromLeft (lyingGap * 2);
-    lyingLoudness.setBounds (meters);
-    lyingOutput.setBounds (meters.removeFromTop (lyingMeterHeight));
-    meters.removeFromTop (lyingGap);
-    lyingReduction.setBounds (meters.removeFromTop (lyingMeterHeight));
-}
-
 void Body::resized()
 {
     auto area = getLocalBounds();
     if (compactShown)
     {
-        layOutCompact (area);
+        compactControls.setBounds (area.removeFromTop (compactControls.idealHeight()));
+        plugkit::ui::limiterMeters::compact (area, scaleChip, scaleChip.getIdealWidth(), lyingOutput, lyingReduction, lyingLoudness);
         return;
     }
-    // The strip along the bottom, full width; above it the display, the meters at its right.
     fullControls.setBounds (area.removeFromBottom (fullControls.idealHeight()));
-    area.removeFromBottom (layout::gap);
-    auto left = area.removeFromLeft (inputWidth);
-    inputLabel.setBounds (left.removeFromBottom (plugkit::ui::MeterLabel::lineHeight));
-    input.setBounds (left);
-    area.removeFromLeft (layout::gap);
-    placeMeters (area.removeFromRight (metersWidth()));
-    area.removeFromRight (layout::gap);
-    picture.setBounds (area);
+    plugkit::ui::limiterMeters::full (area, picture, input, inputLabel, gainReduction, gainReductionLabel, output, outputLabel, loudness);
 }
 
 } // namespace limiter1

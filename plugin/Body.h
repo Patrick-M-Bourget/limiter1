@@ -1,5 +1,7 @@
 #pragma once
 
+#include "plugkit/ui/LimiterMeterLayout.h"
+
 // limiter1's editor body, in plugkit's two views (Session::View, picked in the footer's Full | Compact switch or the UI
 // Scale menu), in the refined suite look Pat picked on the limiter1 Claude Design canvas (Dec 14: Full A, Compact A).
 //
@@ -82,11 +84,7 @@ public:
     bool compactShowsLoudness() const;
     void showCompactLoudness (bool loudness);
 
-    static constexpr int metersGap = 8;
-    // The level meters' width; the input's, which has no number, is narrower.
-    static constexpr int meterWidth = 34, inputWidth = 20;
-    // The Compact view's lying meters: each peak meter's height, and the gap round them.
-    static constexpr int lyingMeterHeight = 34, lyingGap = 10;
+    static constexpr int metersGap = plugkit::ui::limiterMeters::gap;
 
 private:
     // Follows the processor: the display's Gain Reduction, Match's reach, and the loudness column a restored session
@@ -95,10 +93,6 @@ private:
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // Shows what the view calls for.
     void showWhatIsOpen();
-    // The meters in their strip, each with its label under it.
-    void placeMeters (juce::Rectangle<int> meters);
-    void layOutCompact (juce::Rectangle<int> area);
-    int metersWidth() const;
     void showLoudness (bool shown);
 
     PluginProcessor& processor;
