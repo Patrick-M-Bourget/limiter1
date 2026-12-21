@@ -80,7 +80,7 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     staple::setHelp (target, "The loudness to aim for", "Target");
     loudness.setTargetChip (&target);
     match.setCompact (std::nullopt);
-    staple::setHelp (match, "Sets Gain so the loudness meets the Target", "Match");
+    staple::setHelp (match, "Choose a loudness target to enable Match. It adjusts Gain using the loudest short-term reading.", "Match");
     match.onClick = [this] { processor.match(); };
     loudness.setAccessory (&match);
     // The Loudness toggle under the meters hides the loudness column, giving the display its room.
@@ -93,7 +93,7 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     staple::setHelp (lyingTarget, "The loudness to aim for", "Target");
     lyingLoudness.setTargetChip (&lyingTarget);
     lyingMatch.setCompact (std::nullopt);
-    staple::setHelp (lyingMatch, "Sets Gain so the loudness meets the Target", "Match");
+    staple::setHelp (lyingMatch, "Choose a loudness target to enable Match. It adjusts Gain using the loudest short-term reading.", "Match");
     lyingMatch.onClick = [this] { processor.match(); };
     lyingLoudness.setAccessory (&lyingMatch);
     staple::setHelp (scaleChip, "Zooms the meters, or switches them to the loudness", "Meter Scale");
