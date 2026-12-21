@@ -8,8 +8,6 @@
 #include <algorithm>
 #include <array>
 #include <limits>
-#include <tuple>
-#include <utility>
 
 namespace limiter1
 {
@@ -22,54 +20,12 @@ namespace
 {
 constexpr std::array targetOrder { Target::streaming, Target::appleMusic, Target::podcast, Target::broadcast, Target::loudMaster, Target::off };
 
-// The level meters' scale: the Peak History Graph's 0 to -36 dB, with room under it.
-constexpr double meterLowDb = -48.0, meterHighDb = 0.0;
+namespace meters = plugkit::ui::limiterMeters;
+using Orientation = plugkit::ui::PeakMeter::Orientation;
 
-plugkit::ui::PeakMeter::Config levelConfig (bool number, std::function<juce::Colour (double)> colour = {})
+plugkit::ui::PeakMeter::Config outputConfig (PluginProcessor& p, Orientation orientation)
 {
-    plugkit::ui::PeakMeter::Config config;
-    config.lowDb = meterLowDb;
-    config.highDb = meterHighDb;
-    config.showsNumber = number;
-    config.barNames = { "Left", "Right" };
-    config.numberColour = std::move (colour);
-    return config;
-}
-
-// The output's held peak reads green while it stays under the Ceiling, as Pro-L 2's does.
-std::function<juce::Colour (double)> heldColour (PluginProcessor& p)
-{
-    return [&p] (double heldDb) {
-        return plugkit::ui::PeakMeter::ceilingColour (heldDb, p.heldSettings().ceilingDb);
-    };
-}
-
-// The Compact view's peak meter, as Pro-L 2's: lying, -32 to 0 dB with a scale every 4, its held peak at the right.
-plugkit::ui::PeakMeter::Config lyingLevelConfig (PluginProcessor& p)
-{
-    auto config = levelConfig (true, heldColour (p));
-    config.orientation = plugkit::ui::PeakMeter::Orientation::lying;
-    config.lowDb = -32.0;
-    config.scaleStepDb = 4.0;
-    return config;
-}
-
-plugkit::ui::PeakMeter::Config lyingReductionConfig()
-{
-    plugkit::ui::PeakMeter::Config config;
-    config.orientation = plugkit::ui::PeakMeter::Orientation::lying;
-    config.kind = plugkit::ui::PeakMeter::Kind::reduction;
-    config.lowDb = -32.0;
-    return config;
-}
-
-plugkit::ui::PeakMeter::Config reductionConfig()
-{
-    plugkit::ui::PeakMeter::Config config;
-    config.kind = plugkit::ui::PeakMeter::Kind::reduction;
-    config.lowDb = -24.0;
-    config.barThickness = 10.0f;
-    return config;
+    return meters::outputConfig (orientation, [&p] { return p.heldSettings().ceilingDb; });
 }
 
 staple::ChoiceChip::Config targetChipConfig()
@@ -92,15 +48,15 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
       picture (peaks, parameter (ids::ceilingId),
                { [&p] { return p.unityOn(); }, [&p] { return p.deltaOn(); }, [&p] { return p.getMainBusNumOutputChannels() == 1; },
                  [&p] (bool on) { p.setUnity (on); }, [&p] (bool on) { p.setDelta (on); } }),
-      gainReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", reductionConfig()),
-      input (history, { &LevelRecord::leftInputDb, &LevelRecord::rightInputDb }, "Input", levelConfig (false)),
-      output (history, { &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb }, "Output", levelConfig (true, heldColour (p))),
+      gainReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", meters::reductionConfig (Orientation::standing)),
+      input (history, { &LevelRecord::leftInputDb, &LevelRecord::rightInputDb }, "Input", meters::inputConfig()),
+      output (history, { &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb }, "Output", outputConfig (p, Orientation::standing)),
       loudness (p, { .targetShortName = [&p] { return targetShortName (p.heldSettings().target); } }),
       target (*p.parameterState().getParameter (ids::targetId), p.session().editHistory(), targetChipConfig()),
       fullControls (stripParameters(), Strip::Variant::full, [&p] (int index) { p.chooseStyle (static_cast<Style> (index)); }),
       compactControls (stripParameters(), Strip::Variant::compact, [&p] (int index) { p.chooseStyle (static_cast<Style> (index)); }),
-      lyingOutput (history, { &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb }, "Output", lyingLevelConfig (p)),
-      lyingReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", lyingReductionConfig()),
+      lyingOutput (history, { &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb }, "Output", outputConfig (p, Orientation::lying)),
+      lyingReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", meters::reductionConfig (Orientation::lying)),
       lyingLoudness (p, { .orientation = plugkit::ui::LoudnessPanel::Orientation::lying,
                           .targetShortName = [&p] { return targetShortName (p.heldSettings().target); } }),
       lyingTarget (*p.parameterState().getParameter (ids::targetId), p.session().editHistory(), targetChipConfig()),
