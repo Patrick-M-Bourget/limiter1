@@ -93,17 +93,15 @@ PluginEditor::PluginEditor (PluginProcessor& p)
       footerComponent (p)
 {
     editorTick().add (history);
-    content().addAndMakeVisible (bodyComponent);
-    bodyComponent.setExplicitFocusOrder (firstFocusOrder);
     bodyComponent.display().attachFooter (footerComponent, bodyComponent.loudnessToggle());
-    open (footerComponent);
+    open (bodyComponent, footerComponent);
 }
 
 void PluginEditor::layOutBody (juce::Rectangle<int> area)
 {
     // The view picked (plugkit's Full and Compact views): the body shows it.
     bodyComponent.setCompact (showsCompactView());
-    bodyComponent.setBounds (area);
+    EditorShell::layOutBody (area);
 }
 
 } // namespace limiter1
