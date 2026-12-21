@@ -7,6 +7,7 @@
 #include "plugkit/ui/ClipLights.h"
 #include "plugkit/ui/LatencyReporter.h"
 #include "plugkit/ui/LevelHistory.h"
+#include "plugkit/ui/LoudnessMatch.h"
 #include "plugkit/ui/LoudnessSource.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/Session.h"
@@ -103,6 +104,7 @@ public:
     // as far as Gain reaches, and restarts the loudness, so the next reading is the new Gain's. An estimate: limiting
     // harder takes back some of what more Gain adds, so a second press after a while lands closer. Does nothing with
     // Target Off or before a Short-term reading. Message thread; one undo step.
+    plugkit::ui::MatchPlan matchPlan() const;
     void match();
     // Picks a Style in the editor: writes the Style with its own Attack and Release (plugkit::dynamics::settingsOf) as
     // one undo step, so the Style's sound is what plays. A host or a Preset writing the Style parameter moves neither,
