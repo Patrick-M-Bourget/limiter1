@@ -195,16 +195,21 @@ double PluginProcessor::loudnessTargetLufs() const
     return target == Target::off ? -std::numeric_limits<double>::infinity() : infoOf (target).lufs;
 }
 
+plugkit::ui::MatchPlan PluginProcessor::matchPlan() const
+{
+    const double loudest = loudestRestartAsked.load() ? plugkit::loudness::silence : loudestShortTermLufs();
+    const auto& range = parameterRanges::gain;
+    return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, heldSettings().gainDb, range.low, range.high);
+}
+
 void PluginProcessor::match()
 {
-    const double target = loudnessTargetLufs();
-    const double loudest = loudestShortTermLufs();
-    if (! std::isfinite (target) || ! std::isfinite (loudest))
-        return;
+    const auto plan = matchPlan();
+    if (plan.state != plugkit::ui::MatchPlan::State::ready) return;
     auto* gain = parameters.getParameter (parameters::gainId);
-    const auto& range = parameterRanges::gain;
-    const double newGain = std::clamp (heldSettings().gainDb + target - loudest, range.low, range.high);
-    sessionState.editHistory().setAsOneEdit ({ { gain, gain->convertTo0to1 (static_cast<float> (newGain)) } });
+    const auto next = gain->convertTo0to1 (static_cast<float> (plan.gainDb));
+    if (juce::exactlyEqual (gain->getValue(), next)) return;
+    sessionState.editHistory().setAsOneEdit ({ { gain, next } });
     restartLoudness();
 }
 

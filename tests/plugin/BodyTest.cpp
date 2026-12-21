@@ -174,9 +174,13 @@ TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like
 
     // Match is the panel's too, and has nothing to reach while the Target is Off.
     CHECK (body.loudnessMeter().isParentOf (&body.matchButton()));
-    CHECK (body.matchButton().isEnabled());
+    CHECK_FALSE (body.matchButton().isEnabled());
+    CHECK_FALSE (body.compactMatchButton().isEnabled());
+    CHECK (staple::helpTextOf (body.matchButton()).contains ("Play a loud passage"));
+    CHECK (staple::helpTextOf (chip).contains ("Play a loud passage"));
     chip.pick (static_cast<int> (Target::off));
-    host.settleUntil ([&] { return ! body.matchButton().isEnabled(); });
+    host.settleUntil ([&] { return staple::helpTextOf (chip).contains ("Choose a loudness target"); });
+    CHECK (staple::helpTextOf (body.compactMatchButton()).contains ("Choose a loudness target"));
     CHECK_FALSE (body.matchButton().isEnabled());
     CHECK (chip.getButtonText() == "Off");
 }
@@ -549,6 +553,39 @@ TEST_CASE ("Dragging the Ceiling Line sets the Ceiling as one undo step, and a d
     CHECK_THAT (host.value (ids::ceilingId), WithinAbs (before, 1.0e-4));
 }
 
+TEST_CASE ("Match explains both gain limits, exact alignment and a partial correction")
+{
+    using plugkit::ui::planMatch;
+    using State = plugkit::ui::MatchPlan::State;
+    CHECK (planMatch (-14, -14, 3).state == State::aligned);
+    CHECK (planMatch (-14, -12, 0).state == State::atMinimum);
+    CHECK (planMatch (-14, -16, 24).state == State::atMaximum);
+    const auto clipped = planMatch (-14, -17, 23);
+    CHECK (clipped.state == State::ready);
+    CHECK (clipped.limited);
+    CHECK_THAT (clipped.gainDb, WithinAbs (24, 1.0e-6));
+    CHECK (plugkit::ui::matchHelp (clipped).contains ("(limit)"));
+    const auto regular = planMatch (-14, -17, 3);
+    CHECK_FALSE (regular.limited);
+    CHECK_THAT (regular.gainDb, WithinAbs (6, 1.0e-6));
+}
+
+TEST_CASE ("A Match blocked at minimum Gain keeps the loudest reading and history")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    host.set (ids::targetId, static_cast<float> (limiter1::Target::broadcast));
+    playBeat (host, 3.5);
+    host.settleUntil ([&] { return staple::helpTextOf (body.matchButton()).contains ("minimum"); });
+    CHECK_FALSE (body.matchButton().isEnabled());
+    CHECK_FALSE (body.compactMatchButton().isEnabled());
+    const auto steps = host.processor.session().editHistory().undoSteps();
+    REQUIRE (host.processor.matchPlan().state == plugkit::ui::MatchPlan::State::atMinimum);
+    host.processor.match();
+    CHECK (host.processor.matchPlan().state == plugkit::ui::MatchPlan::State::atMinimum);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+}
+
 TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
 {
     Editor host;
@@ -557,7 +594,13 @@ TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
     playBeat (host, 3.5);
     const float before = host.value (ids::gainId);
     const int steps = host.processor.session().editHistory().undoSteps();
+    host.settleUntil ([&] { return body.matchButton().isEnabled(); });
+    REQUIRE (body.matchButton().isEnabled());
+    CHECK (body.compactMatchButton().isEnabled());
+    CHECK (staple::helpTextOf (body.matchButton()).contains ("Loudest short-term"));
+    CHECK (staple::helpTextOf (body.matchButton()) == staple::helpTextOf (body.compactMatchButton()));
     click (body.matchButton());
+    CHECK (host.processor.matchPlan().state == plugkit::ui::MatchPlan::State::noReading);
     host.settle();
     CHECK (host.value (ids::gainId) > before);
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);

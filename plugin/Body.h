@@ -32,6 +32,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace limiter1
@@ -106,6 +107,7 @@ private:
     plugkit::ui::MeterLabel outputLabel { "Out" };
     plugkit::ui::LoudnessPanel loudness;
     staple::ChoiceChip target;
+    std::optional<plugkit::ui::MatchPlan> shownMatch;
     staple::PillButton match { "Match" }, loudnessShown { "Loudness" };
     bool loudnessColumnShown = true;
     Strip::Parameters stripParameters();
