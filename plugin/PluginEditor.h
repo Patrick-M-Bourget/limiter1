@@ -20,14 +20,8 @@ namespace limiter1
 // The footer keeps the product wording for oversampling Off ("No OS").
 juce::String qualityText (const Settings& settings);
 
-// The footer along the editor's bottom, laid out with staple::tokens::footer as every plugin's is, holding only the
-// set-once options: at the right the Quality
-// readout, which opens the Quality popover (True Peak Limiting, Oversampling, Dither with its Noise Shaping, DC Filter),
-// the Output readout, draggable as Output Gain, which opens eq1's output popover (plugkit-ui's OutputPopover: Output
-// Gain, Pan Mode, Output Pan and Phase Invert), plugkit's Full | Compact switch and the UI Scale menu. Tab goes left to
-// right. Style moved onto the strip, over Timing.
-// Unity and Delta stay on the display's top bar (Pat, Dec 14: the spec's ten items need about 1350 px, and the
-// Compact view is 960). It reads the processor on the editor's tick.
+// Both views keep Unity and Delta in the footer. Full also shows Display and the loudness toggle.
+// Quality opens the processing settings. Output opens the shared gain, pan and polarity controls.
 class Footer final : public plugkit::ui::PluginFooter
 {
 public:
