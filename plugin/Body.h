@@ -1,9 +1,7 @@
 #pragma once
 
-#include "plugkit/ui/LimiterMeterLayout.h"
-
-// Level, VU and Loudness share the Full display between the DRIVE, GR and OUT meters.
-// Compact keeps the same controls with horizontal meters or the Loudness panel.
+// Both layouts share the Gain wheel, display, meter rails and measurement state.
+// Compact puts Gain beside the display and hides the other strip controls.
 
 #include "plugkit/ui/LimiterDisplay.h"
 #include "plugkit/ui/LimiterStrip.h"
@@ -18,16 +16,12 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <functional>
-#include <memory>
 #include <optional>
-#include <vector>
 
 namespace limiter1
 {
 using Display = plugkit::ui::LimiterDisplay;
 using Strip = plugkit::ui::LimiterStrip;
-
 
 class Body final : public juce::Component, private plugkit::ui::EditorTick::Client
 {
@@ -37,13 +31,10 @@ public:
 
     void resized() override;
 
-    // Which view it shows: the Compact view's strip and lying meters, or the Full view (the editor's, Session::View).
     void setCompact (bool compact);
     bool isCompact() const { return compactShown; }
 
     Display& display() { return picture; }
-    // The meter column: Gain Reduction, the input and output levels, and the Loudness Panel with its Target chip and
-    // Match. Loudness occupies the main display.
     plugkit::ui::PeakMeter& gainReductionMeter() { return gainReduction; }
     plugkit::ui::PeakMeter& inputMeter() { return input; }
     plugkit::ui::PeakMeter& outputMeter() { return output; }
@@ -54,33 +45,13 @@ public:
     static juce::String targetShortName (Target target);
     static juce::String targetChipText (Target target);
     static juce::String targetLufsText (Target target);
-    // Each view's strip, and the one showing.
-    Strip& fullStrip() { return fullControls; }
-    Strip& compactStrip() { return compactControls; }
-    Strip& strip() { return compactShown ? compactControls : fullControls; }
-
-    // The Compact view's lying meters: the output's peaks and the Gain Reduction, or the Loudness Panel with its own
-    // Target chip and Match, as the scale chip at their left picks.
-    plugkit::ui::PeakMeter& compactPeakMeter() { return lyingOutput; }
-    plugkit::ui::PeakMeter& compactReductionMeter() { return lyingReduction; }
-    plugkit::ui::LoudnessPanel& compactLoudnessMeter() { return lyingLoudness; }
-    staple::ChoiceChip& compactTargetChip() { return lyingTarget; }
-    staple::PillButton& compactMatchButton() { return lyingMatch; }
-    staple::ChoiceChip& compactScaleChip() { return scaleChip; }
-    int compactScale() const { return scaleIndex; }
-    void setCompactScale (int index);
-    bool compactShowsLoudness() const;
-    void showCompactLoudness (bool loudness);
-
-    static constexpr int metersGap = plugkit::ui::limiterMeters::gap;
+    Strip& fullStrip() { return controls; }
+    Strip& strip() { return controls; }
 
 private:
-    // Follows the processor: the display's Gain Reduction, Match's reach, and the Loudness view a restored session
-    // opens or closes.
+    // Follow the processor's live readings, Match availability and saved meter preferences.
     void tick (double seconds) override;
     juce::RangedAudioParameter& parameter (const juce::String& id);
-    // Shows what the view calls for.
-    void showWhatIsOpen();
 
     PluginProcessor& processor;
     plugkit::ui::PeakHistoryGraph peaks;
@@ -96,13 +67,7 @@ private:
     std::optional<plugkit::ui::MatchPlan> shownMatch;
     staple::PillButton match { "Match" };
     Strip::Parameters stripParameters();
-    Strip fullControls, compactControls;
-    plugkit::ui::PeakMeter lyingOutput, lyingReduction;
-    plugkit::ui::LoudnessPanel lyingLoudness;
-    staple::ChoiceChip lyingTarget;
-    staple::PillButton lyingMatch { "Match" };
-    staple::ChoiceChip scaleChip;
-    int scaleIndex = 1;
+    Strip controls;
     bool compactShown = false;
 };
 

@@ -75,13 +75,40 @@ TEST_CASE ("The editor's view (Compact, the tray, the loudness meter) is saved w
     auto xml = juce::AudioProcessor::getXmlFromBinary (plain.getData(), static_cast<int> (plain.getSize()));
     REQUIRE (xml != nullptr);
     xml->removeAttribute ("loudness");
+    xml->removeAttribute ("vu");
+    xml->removeAttribute ("vuReferenceIndex");
+    restored.setVuReference (0);
     juce::MemoryBlock older;
     juce::AudioProcessor::copyXmlToBinary (*xml, older);
     restored.setLoudnessShown (false);
     restored.pauseLoudness (true);
     restored.setStateInformation (older.getData(), static_cast<int> (older.getSize()));
     CHECK (restored.loudnessShown());
+    CHECK (restored.vuReference() == 2);
     CHECK_FALSE (restored.loudnessPaused());
+}
+
+TEST_CASE ("VU reference and selected meter survive a host session independently of the layout")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor saved, restored;
+    CHECK (saved.meterView() == 0);
+    CHECK (saved.vuReference() == 2);
+    for (int view : { 1, 2, 0 })
+    {
+        saved.setMeterView (view);
+        saved.setVuReference (4 - view);
+        juce::MemoryBlock state;
+        saved.getStateInformation (state);
+        restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+        CHECK (restored.meterView() == view);
+        CHECK (restored.vuReference() == 4 - view);
+        CHECK (restored.loudnessShown() == (view == 2));
+    }
+    restored.setVuReference (5);
+    restored.setMeterView (-1);
+    CHECK (restored.vuReference() == 2);
+    CHECK (restored.meterView() == 0);
 }
 
 TEST_CASE ("Paused, the loudness readings hold while audio plays; a restart clears them; the editor's view states are no undo step")

@@ -1,20 +1,16 @@
 #include "Body.h"
 
 #include "Parameters.h"
-#include "plugkit/ui/ValueText.h"
+#include "plugkit/ui/LimiterMeterLayout.h"
 #include "plugkit/ui/staple/Help.h"
-#include "plugkit/ui/staple/Tokens.h"
 
-#include <algorithm>
 #include <array>
-#include <limits>
+#include <cmath>
 
 namespace limiter1
 {
 
 namespace ids = parameters;
-namespace valueText = plugkit::ui::valueText;
-using staple::PillButton;
 
 namespace
 {
@@ -23,9 +19,9 @@ constexpr std::array targetOrder { Target::streaming, Target::appleMusic, Target
 namespace meters = plugkit::ui::limiterMeters;
 using Orientation = plugkit::ui::PeakMeter::Orientation;
 
-plugkit::ui::PeakMeter::Config outputConfig (PluginProcessor& p, Orientation orientation)
+plugkit::ui::PeakMeter::Config outputConfig (PluginProcessor& p)
 {
-    return meters::outputConfig (orientation, [&p] { return p.heldSettings().ceilingDb; },
+    return meters::outputConfig (Orientation::standing, [&p] { return p.heldSettings().ceilingDb; },
                                  [&p] (int ch) { return p.meterPeakDb (ch); }, [&p] { return p.meterTruePeak(); });
 }
 
@@ -53,66 +49,31 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                  [&p] (bool on) { p.setUnity (on); }, [&p] (bool on) { p.setDelta (on); } }, &loudness),
       gainReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", meters::reductionConfig (Orientation::standing)),
       input (history, { &LevelRecord::leftInputDb, &LevelRecord::rightInputDb }, "Input", meters::inputConfig()),
-      output ("Output", outputConfig (p, Orientation::standing)),
+      output ("Output", outputConfig (p)),
       target (*p.parameterState().getParameter (ids::targetId), p.session().editHistory(), targetChipConfig()),
-      fullControls (stripParameters(), Strip::Variant::full),
-      compactControls (stripParameters(), Strip::Variant::compact),
-      lyingOutput ("Output", outputConfig (p, Orientation::lying)),
-      lyingReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", meters::reductionConfig (Orientation::lying)),
-      lyingLoudness (p, { .orientation = plugkit::ui::LoudnessPanel::Orientation::lying,
-                          .targetShortName = [&p] { return targetShortName (p.heldSettings().target); } }),
-      lyingTarget (*p.parameterState().getParameter (ids::targetId), p.session().editHistory(), targetChipConfig()),
-      scaleChip ("Meter Scale", plugkit::ui::PeakMeter::scaleNames (plugkit::ui::PeakMeter::standardScales()),
-                 [this] { return scaleIndex; }, [this] (int index) { setCompactScale (index); })
+      controls (stripParameters(), picture.ceilingLine())
 {
     setName ("Body");
-    output.shareResetWith (lyingOutput);
-    gainReduction.shareResetWith (lyingReduction);
     staple::setHelp (input, "Peak after Gain, before limiting. Click or press Space to reset the peak.", "Input");
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainReduction),
                                 static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&input),
                                 static_cast<juce::Component*> (&inputLabel), static_cast<juce::Component*> (&output),
-                                static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&fullControls) })
+                                static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&controls) })
         addAndMakeVisible (*c);
-    for (juce::Component* c : { static_cast<juce::Component*> (&compactControls), static_cast<juce::Component*> (&lyingOutput),
-                                static_cast<juce::Component*> (&lyingReduction), static_cast<juce::Component*> (&lyingLoudness),
-                                static_cast<juce::Component*> (&scaleChip) })
-        addChildComponent (*c);
 
-    // The Loudness Panel holds the Target chip and Match (Pat, Dec 13: the Target is picked on the loudness meter).
     staple::setHelp (target, "The loudness to aim for", "Target");
     loudness.setTargetChip (&target);
     match.setCompact (std::nullopt);
     match.onClick = [this] { processor.match(); };
     loudness.setAccessory (&match);
-    picture.onLoudnessChanged = [this] (bool shown) { processor.setLoudnessShown (shown); };
-    // The Compact view's lying Loudness Panel has its own Target chip and Match, as the Full view's has.
-    staple::setHelp (lyingTarget, "The loudness to aim for", "Target");
-    lyingLoudness.setTargetChip (&lyingTarget);
-    lyingMatch.setCompact (std::nullopt);
-    lyingMatch.onClick = [this] { processor.match(); };
-    lyingLoudness.setAccessory (&lyingMatch);
-    staple::setHelp (scaleChip, "Zooms the meters, or switches them to the loudness", "Meter Scale");
+    picture.onViewChanged = [this] (int view) { processor.setMeterView (view); };
+    picture.vuMeter().onReferenceChanged = [this] (int index) { processor.setVuReference (index); };
 
-    // Tab goes as the eye does: the display's top bar and Ceiling Line, the strip left to right, then the meter column;
-    // in the Compact view, its strip, the scale chip and the meters.
-    std::vector<juce::Component*> order { &picture };
-    for (auto* c : fullControls.tabOrder())
-        order.push_back (c);
-    for (juce::Component* c : { static_cast<juce::Component*> (&gainReduction), static_cast<juce::Component*> (&output) })
-        order.push_back (c);
-    for (auto* c : compactControls.tabOrder())
-        order.push_back (c);
-    for (juce::Component* c : { static_cast<juce::Component*> (&scaleChip), static_cast<juce::Component*> (&lyingOutput),
-                                static_cast<juce::Component*> (&lyingReduction), static_cast<juce::Component*> (&lyingLoudness) })
-        order.push_back (c);
-    int index = 0;
-    for (auto* c : order)
-        c->setExplicitFocusOrder (++index);
-
-    setCompactScale (scaleIndex);
-    picture.showLoudness (processor.loudnessShown());
-    showWhatIsOpen();
+    input.setExplicitFocusOrder (1);
+    picture.setExplicitFocusOrder (2);
+    controls.setExplicitFocusOrder (3);
+    gainReduction.setExplicitFocusOrder (4);
+    output.setExplicitFocusOrder (5);
     tick (0.0);
 }
 
@@ -131,33 +92,6 @@ juce::RangedAudioParameter& Body::parameter (const juce::String& id)
     auto* found = processor.parameterState().getParameter (id);
     jassert (found != nullptr);
     return *found;
-}
-
-void Body::setCompactScale (int index)
-{
-    // The meters' scale; Loudness, the last, shows the lying Loudness Panel in their place.
-    const auto scales = plugkit::ui::PeakMeter::standardScales();
-    scaleIndex = juce::jlimit (0, static_cast<int> (scales.size()) - 1, index);
-    const auto& scale = scales[static_cast<size_t> (scaleIndex)];
-    if (! scale.loudness)
-    {
-        lyingOutput.setScale (scale);
-        lyingReduction.setScale (scale);
-    }
-    showWhatIsOpen();
-    resized();
-    repaint();
-}
-
-bool Body::compactShowsLoudness() const
-{
-    return plugkit::ui::PeakMeter::standardScales()[static_cast<size_t> (scaleIndex)].loudness;
-}
-
-void Body::showCompactLoudness (bool shown)
-{
-    const auto scales = plugkit::ui::PeakMeter::standardScales();
-    setCompactScale (shown ? static_cast<int> (scales.size()) - 1 : 1);
 }
 
 juce::String Body::targetShortName (Target t)
@@ -193,49 +127,28 @@ void Body::setCompact (bool compact)
     if (compact == compactShown)
         return;
     compactShown = compact;
-    showWhatIsOpen();
+    // Compact moves the wheel ahead of the graph in the visual and keyboard order.
+    picture.setExplicitFocusOrder (compact ? 3 : 2);
+    controls.setExplicitFocusOrder (compact ? 2 : 3);
     resized();
     repaint();
 }
 
-void Body::showWhatIsOpen()
-{
-    const bool full = ! compactShown;
-    for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&fullControls),
-                                static_cast<juce::Component*> (&gainReduction), static_cast<juce::Component*> (&gainReductionLabel),
-                                static_cast<juce::Component*> (&input), static_cast<juce::Component*> (&inputLabel),
-                                static_cast<juce::Component*> (&output), static_cast<juce::Component*> (&outputLabel) })
-        c->setVisible (full);
-    picture.speedSelector().setVisible (full);
-    picture.rangeSelector().setVisible (full);
-    compactControls.setVisible (compactShown);
-    scaleChip.setVisible (compactShown);
-    const bool lyingLoud = compactShowsLoudness();
-    lyingOutput.setVisible (compactShown && ! lyingLoud);
-    lyingReduction.setVisible (compactShown && ! lyingLoud);
-    lyingLoudness.setVisible (compactShown && lyingLoud);
-}
-
 void Body::tick (double)
 {
-    if ((picture.views().chosen() == 2) != processor.loudnessShown())
-        picture.showLoudness (processor.loudnessShown());
+    picture.setView (processor.meterView());
+    picture.vuMeter().setReferenceIndex (processor.vuReference());
     if (const auto plan = processor.matchPlan(); shownMatch != plan)
     {
         shownMatch = plan;
         loudness.setMatchPlan (plan);
         using State = plugkit::ui::MatchPlan::State;
         const auto help = plugkit::ui::matchHelp (plan);
-        for (auto* panel : { &loudness, &lyingLoudness })
-            panel->pauseButton().setEnabled (plan.state != State::monitoring);
-        for (auto* button : { &match, &lyingMatch })
-        {
-            button->setEnabled (plan.state == State::ready);
-            staple::setHelp (*button, help, "Match");
-        }
+        loudness.pauseButton().setEnabled (plan.state != State::monitoring);
+        match.setEnabled (plan.state == State::ready);
+        staple::setHelp (match, help, "Match");
         // A disabled button is skipped by Tab. Keep its explanation on the adjacent selector.
-        for (auto* chip : { &target, &lyingTarget })
-            staple::setHelp (*chip, plan.state == State::ready ? "The loudness to aim for" : "Match unavailable. " + help, "Target");
+        staple::setHelp (target, plan.state == State::ready ? "The loudness to aim for" : "Match unavailable. " + help, "Target");
     }
     picture.ceilingLine().setTruePeak (processor.heldSettings().truePeak);
     const auto reading = processor.readLoudness();
@@ -246,15 +159,8 @@ void Body::tick (double)
 
 void Body::resized()
 {
-    auto area = getLocalBounds();
-    if (compactShown)
-    {
-        compactControls.setBounds (area.removeFromTop (compactControls.idealHeight()));
-        plugkit::ui::limiterMeters::compact (area, scaleChip, scaleChip.getIdealWidth(), lyingOutput, lyingReduction, lyingLoudness);
-        return;
-    }
-    fullControls.setBounds (area.removeFromBottom (fullControls.idealHeight()));
-    plugkit::ui::limiterMeters::full (area, picture, input, inputLabel, gainReduction, gainReductionLabel, output, outputLabel);
+    meters::layout (compactShown, getLocalBounds(), controls, picture, input, inputLabel,
+                    gainReduction, gainReductionLabel, output, outputLabel);
 }
 
 } // namespace limiter1

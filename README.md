@@ -4,7 +4,9 @@ The suite's limiter (VST3, AU, AAX, CLAP and Standalone), built on [plugkit](htt
 
 Full opens at 1100 × 700. The Level view pairs measured gain reduction with output history. Drag the Ceiling line or edit the value above the graph. VU replaces the history with average output needles and a calibration menu. DRIVE, GR, OUT and programme readings stay visible. Choose Loudness beside Level and VU to measure programme time, range and maximum true peak, set Target and preview the Gain proposed by Match. Scroll controls the history speed. OUT changes the meter range.
 
-Both layouts centre the Gain wheel between Lookahead, Link, Inflate and Clip. Timing above Lookahead opens Attack, Release and Auto Release. Style, Quality, Unity, Delta and Output live in the footer. Global Bypass is at the right of the header. The footer view icon switches to Compact at 960 × 520 with a draggable Ceiling readout and horizontal meters.
+Full centres Gain between Lookahead, Link, Inflate and Clip. Timing above Lookahead opens Attack, Release and Auto Release. The footer view icon switches to Compact at 960 × 520. Gain moves beside DRIVE and the other four knobs hide. Active Inflate and Clip values appear below Gain. Both layouts share the same Level, VU and Loudness display, Ceiling control and vertical meters. The session recalls the layout, display and VU calibration.
+
+Style, Quality, Unity, Delta and Output live in the footer. Global Bypass is at the right of the header.
 
 ## Layout
 
@@ -32,7 +34,7 @@ The first build fetches JUCE and plugkit into `.deps/`. From then on the git hoo
 
 ### Snapshots
 
-`"$PLUGKIT/scripts/check.sh" screens`, or `LIMITER1_SCREENS=<dir> ./build/tests/limiter1_plugin_tests "Snapshots*"`, writes the editor at its default size, limiting a beat, including `full.png`, `full-narrow.png`, `full-1200.png`, `full-loudness.png`, `full-delta.png`, `compact.png` and `compact-loudness.png`. The native PlugKit Gallery also captures VU and Timing.
+`"$PLUGKIT/scripts/check.sh" screens`, or `LIMITER1_SCREENS=<dir> ./build/tests/limiter1_plugin_tests "Snapshots*"`, writes the editor at its default size, limiting a beat, including `full.png`, `full-narrow.png`, `full-1200.png`, `full-loudness.png`, `full-delta.png`, `compact.png`, `compact-vu.png` and `compact-loudness.png`. The native PlugKit Gallery also captures VU and Timing.
 
 ## Before the first release
 
