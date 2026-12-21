@@ -27,6 +27,7 @@ class Footer final : public plugkit::ui::PluginFooter
 public:
     explicit Footer (PluginProcessor& processor);
 
+    plugkit::ui::FooterSelector& styleSelector() { return style; }
     plugkit::ui::FooterReadout& qualityReadout() { return quality; }
     plugkit::ui::QualityPopover& qualityPopover() { return qualityCard; }
 
@@ -37,6 +38,7 @@ private:
     bool tickItems (const Reading& reading) override;
 
     PluginProcessor& processor;
+    plugkit::ui::FooterSelector style;
     plugkit::ui::FooterReadout quality { "Quality", "Quality", "True Peak, Oversampling, Dither and DC Filter. Click to change them." };
     plugkit::ui::QualityPopover qualityCard;
 };

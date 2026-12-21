@@ -1,7 +1,5 @@
-// The editor's body and footer: the refined strip in both views (Full and Compact), Style on it picked with its own
-// Attack and Release as one undo step, Alt-drag Gain against Ceiling, the Compact view's scale chip; the
-// footer's pieces in the suite's order; the display's top bar (the State Light, Unity, Delta, the loudness against the Target and Match);
-// Tab's order; and the snapshots.
+// The shared Gain strip, Timing popover, footer Style, graph and Compact ceiling,
+// level and loudness meters, controls, keyboard navigation and editor captures.
 
 #include "Parameters.h"
 #include "PluginEditor.h"
@@ -16,6 +14,7 @@
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 
@@ -38,6 +37,15 @@ void click (juce::Component& target)
     const auto at = target.getLocalBounds().toFloat().getCentre();
     target.mouseDown (harness::mouseEvent (target, at, juce::ModifierKeys::leftButtonModifier, at));
     target.mouseUp (harness::mouseEvent (target, at, {}, at));
+}
+
+void showLoudness (Editor& host)
+{
+    auto& body = bodyOf (host);
+    if (! body.loudnessToggle().getToggleState())
+        click (body.loudnessToggle());
+    host.settle();
+    REQUIRE (body.loudnessMeter().isShowing());
 }
 
 // Plays seconds of a beat into the input as a host would, block by block: a kick every half second (a 55 Hz tone dying
@@ -98,6 +106,8 @@ TEST_CASE ("The meter column: Gain Reduction, the input and output levels, and t
     Editor host;
     auto& body = bodyOf (host);
     host.settle();
+    CHECK_FALSE (body.loudnessMeter().isShowing());
+    showLoudness (host);
     auto& gr = body.gainReductionMeter();
     auto& in = body.inputMeter();
     auto& out = body.outputMeter();
@@ -118,7 +128,17 @@ TEST_CASE ("The meter column: Gain Reduction, the input and output levels, and t
     CHECK (out.bars() == 2);
     CHECK (gr.config().showsNumber);
     CHECK (out.config().showsNumber);
-    CHECK_FALSE (in.config().showsNumber);
+    CHECK (in.config().showsNumber);
+    CHECK (in.config().highDb == 12.0);
+    const auto* drive = harness::findChild<plugkit::ui::MeterLabel> (body, [] (auto& c) { return c.getName() == "DRIVE"; });
+    REQUIRE (drive != nullptr);
+    CHECK (drive->getY() == in.getBottom());
+    CHECK (gr.getWidth() == 56);
+    CHECK (gr.config().lowDb == -12.0);
+    CHECK (gr.config().scaleStepDb == 3.0);
+    CHECK (gr.unit() == "dB");
+    CHECK (in.unit() == "dBFS");
+    CHECK (out.unit() == "dBTP");
 
     // The output's held peak reads green while it stays under the Ceiling, else not.
     REQUIRE (out.config().numberColour != nullptr);
@@ -147,6 +167,7 @@ TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like
     Editor host;
     auto& body = bodyOf (host);
     host.settle();
+    showLoudness (host);
     auto& chip = body.targetChip();
     CHECK (chip.isShowing());
     CHECK (body.loudnessMeter().isParentOf (&chip));
@@ -188,6 +209,7 @@ TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like
 TEST_CASE ("The Loudness Panel's pause holds the readings and its restart clears them")
 {
     Editor host;
+    showLoudness (host);
     auto& panel = bodyOf (host).loudnessMeter();
     host.set (ids::gainId, 6.0f);
     playBeat (host, 3.5);
@@ -227,6 +249,8 @@ TEST_CASE ("The Loudness toggle hides the loudness column, widening the graph, k
     auto& body = bodyOf (host);
     host.settle();
     auto& toggle = body.loudnessToggle();
+    CHECK_FALSE (toggle.getToggleState());
+    showLoudness (host);
     CHECK (toggle.getToggleState());
     CHECK (toggle.getButtonText() == "Loudness");
     // In the shared footer, after the display speed selector.
@@ -254,7 +278,7 @@ TEST_CASE ("The Loudness toggle hides the loudness column, widening the graph, k
     CHECK_FALSE (bodyOf (host).loudnessMeter().isVisible());
 }
 
-TEST_CASE ("The bottom bar, left to right: the Quality readout, then the Output readout, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
+TEST_CASE ("The bottom bar, left to right: Style, the Quality readout, then the Output readout, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
 {
     Editor host;
     auto& footer = footerOf (host);
@@ -274,7 +298,7 @@ TEST_CASE ("The bottom bar, left to right: the Quality readout, then the Output 
     host.set (ids::globalBypassId, 1.0f);
     host.settleUntil ([&] { return editorOf (host).header().globalBypass().isBypassed() && footer.qualityReadout().getButtonText().contains ("24 bit"); });
     host.settle();
-    std::vector<juce::Component*> order { &footer.qualityReadout(), &display.unityButton(), &display.deltaButton() };
+    std::vector<juce::Component*> order { &footer.styleSelector(), &footer.qualityReadout(), &display.unityButton(), &display.deltaButton() };
     if (! compact)
     {
         order.push_back (&display.speedSelector());
@@ -526,13 +550,13 @@ TEST_CASE ("Unity and Delta stay visible across bypass and editor reopening")
     CHECK (next.deltaButton().getButtonText() == "Delta");
 }
 
-TEST_CASE ("The display is one combined waveform: the louder channel, the Gain Reduction hanging from the top with a tag at most every half second, the Short-term loudness line and one Ceiling Line")
+TEST_CASE ("The display is one combined waveform: the louder channel, the Gain Reduction hanging from the top with a tag at most every half second, one Ceiling Line and no LUFS on the dB scale")
 {
     Editor host;
     auto& display = bodyOf (host).display();
     auto& graph = display.graph();
     CHECK (graph.layout() == plugkit::ui::PeakHistoryGraph::Layout::combined);
-    CHECK (graph.hasLoudnessLine());
+    CHECK_FALSE (graph.hasLoudnessLine());
     CHECK (display.ceilingLine().combined());
     // One graph: no other Peak History Graph in the editor.
     CHECK (host.findAll<plugkit::ui::PeakHistoryGraph>().size() == 1);
@@ -548,7 +572,10 @@ TEST_CASE ("The display is one combined waveform: the louder channel, the Gain R
     CHECK (tags.size() <= static_cast<size_t> (plugkit::ui::PeakHistoryGraph::spanSeconds / plugkit::ui::PeakHistoryGraph::tagSeconds) + 1);
     for (const auto& tag : tags)
         CHECK (tag.db >= plugkit::ui::PeakHistoryGraph::tagLeastDb);
-    CHECK (std::isfinite (graph.loudnessAgo (0)));
+    CHECK_FALSE (std::isfinite (graph.loudnessAgo (0)));
+    const auto peak = std::max_element (tags.begin(), tags.end(), [] (auto a, auto b) { return a.db < b.db; });
+    REQUIRE (peak != tags.end());
+    CHECK_THAT (peak->db, WithinAbs (bodyOf (host).gainReductionMeter().heldDb(), 0.01));
 }
 
 TEST_CASE ("Dragging the Ceiling Line sets the Ceiling as one undo step, and a double-click returns its default")
@@ -600,6 +627,7 @@ TEST_CASE ("A Match blocked at minimum Gain keeps the loudest reading and histor
 {
     Editor host;
     auto& body = bodyOf (host);
+    showLoudness (host);
     host.set (ids::targetId, static_cast<float> (limiter1::Target::broadcast));
     playBeat (host, 3.5);
     host.settleUntil ([&] { return staple::helpTextOf (body.matchButton()).contains ("minimum"); });
@@ -616,6 +644,7 @@ TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
 {
     Editor host;
     auto& body = bodyOf (host);
+    showLoudness (host);
     host.set (ids::targetId, static_cast<float> (limiter1::Target::loudMaster));
     playBeat (host, 3.5);
     const float before = host.value (ids::gainId);
@@ -635,64 +664,62 @@ TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
 
 namespace
 {
-// Every strip control, left to right, as each view's strip holds it.
-std::vector<juce::Component*> stripRow (limiter1::Strip& strip)
-{
-    return { &strip.gain(), strip.knob (ids::lookaheadId), strip.knob (ids::attackId), strip.knob (ids::releaseId),
-             strip.knob (ids::transientLinkId), strip.knob (ids::inflateEffectId), strip.knob (ids::clipId), &strip.ceiling() };
-}
-
-// Checks a strip's layout: its controls left to right, apart, inside it, every name on one baseline, the hairlines
-// between the groups and Style over Timing.
+// In both views only Gain and the four flanking controls stay on the strip.
 void checkStrip (limiter1::Strip& strip)
 {
-    const auto row = stripRow (strip);
+    auto& gain = strip.gain();
+    const int nameTop = gain.getY() + gain.labelTop();
+    const std::vector<juce::Component*> row { strip.knob (ids::lookaheadId), strip.knob (ids::transientLinkId), &gain,
+                                              strip.knob (ids::inflateEffectId), strip.knob (ids::clipId) };
     std::vector<juce::Rectangle<int>> dials;
     for (auto* c : row)
     {
         REQUIRE (c != nullptr);
         CHECK (c->isShowing());
         CHECK (strip.getLocalBounds().contains (c->getBounds()));
-        auto& knob = c == &strip.gain() || c == &strip.ceiling() ? static_cast<staple::Wheel*> (c)->knob()
-                                                                    : static_cast<staple::LabelledKnob*> (c)->knob();
-        // The face itself: a knob's bounds hold room round it for its end dots and ring.
+        auto* labelled = dynamic_cast<staple::LabelledKnob*> (c);
+        if (labelled != nullptr)
+            CHECK (labelled->getY() + labelled->labelTop() == nameTop);
+        auto& knob = labelled != nullptr ? labelled->knob() : gain.knob();
         const auto centre = strip.getLocalPoint (&knob, knob.getFaceCentre());
         const float radius = knob.getFaceRadius();
         dials.push_back (juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (centre).getSmallestIntegerContainer());
     }
     for (size_t i = 0; i + 1 < dials.size(); ++i)
-    {
-        CAPTURE (i);
         CHECK (dials[i].getRight() < dials[i + 1].getX());
-    }
-    // One name line: each control's name starts at the same height.
-    const int nameTop = strip.gain().getY() + strip.gain().labelTop();
-    CHECK (strip.ceiling().getY() + strip.ceiling().labelTop() == nameTop);
-    for (size_t i = 1; i + 1 < row.size(); ++i)
-    {
-        auto* k = static_cast<staple::LabelledKnob*> (row[i]);
-        CHECK (k->getY() + k->labelTop() == nameTop);
-    }
-    // The hairlines: Gain | Timing | Linking, Inflate, Clip | Ceiling.
-    const auto& lines = strip.hairlines();
-    CHECK (dials[0].getRight() < lines[0]);
-    CHECK (lines[0] < dials[1].getX());
-    CHECK (dials[3].getRight() < lines[1]);
-    CHECK (lines[1] < dials[4].getX());
-    CHECK (dials[6].getRight() < lines[2]);
-    CHECK (lines[2] < dials[7].getX());
-    // Style over Timing, Auto at the upper right of Release, inside the strip.
-    CHECK (strip.style().getBounds().getBottom() <= dials[2].getY());
-    CHECK (strip.style().getX() < dials[2].getCentreX());
-    CHECK (strip.style().getRight() > dials[2].getCentreX());
-    CHECK (strip.autoReleaseButton().getX() > dials[3].getCentreX());
-    CHECK (strip.autoReleaseButton().getBottom() < dials[3].getCentreY());
-    CHECK (strip.getLocalBounds().contains (strip.autoReleaseButton().getBounds()));
-    CHECK (strip.getLocalBounds().contains (strip.style().getBounds()));
+    CHECK (std::abs (dials[2].getCentreX() - strip.getWidth() / 2) <= 1);
+    CHECK (dials[2].getWidth() > dials[1].getWidth());
+    CHECK (dials[1].getWidth() > dials[0].getWidth());
+    CHECK (dials[1].getWidth() == dials[3].getWidth());
+    CHECK (dials[0].getWidth() == dials[4].getWidth());
+    CHECK (strip.timingTab().getBottom() <= dials.front().getY());
+    CHECK (strip.getLocalBounds().contains (strip.timingTab().getBounds()));
+    auto& attack = *strip.knob (ids::attackId);
+    auto& release = *strip.knob (ids::releaseId);
+    auto& automatic = strip.autoReleaseButton();
+    CHECK_FALSE (attack.isShowing());
+    CHECK_FALSE (release.isShowing());
+    CHECK_FALSE (automatic.isShowing());
+    strip.timingTab().setOpen (true);
+    REQUIRE (attack.isShowing());
+    REQUIRE (release.isShowing());
+    REQUIRE (automatic.isShowing());
+    auto* panel = dynamic_cast<staple::Popover*> (release.getParentComponent());
+    REQUIRE (panel != nullptr);
+    CHECK (panel->getCardBounds().contains (attack.getBounds()));
+    CHECK (panel->getCardBounds().contains (release.getBounds()));
+    CHECK (panel->getCardBounds().contains (automatic.getBounds()));
+    CHECK (attack.getRight() <= release.getX());
+    CHECK (automatic.getX() > release.getBounds().getCentreX());
+    CHECK (automatic.getBottom() < release.getBounds().getCentreY());
+    CHECK (attack.getExplicitFocusOrder() < release.getExplicitFocusOrder());
+    CHECK (release.getExplicitFocusOrder() < automatic.getExplicitFocusOrder());
+    strip.timingTab().setOpen (false);
+    CHECK_FALSE (attack.isShowing());
 }
 } // namespace
 
-TEST_CASE ("The Full view: the display across the top, the meters at its right, the refined strip along the bottom: Gain | Style over Timing | Channel Linking, Inflate, Clip | Ceiling")
+TEST_CASE ("The Full view keeps Gain centred between Lookahead, Link, Inflate and Clip with Ceiling on the graph")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -709,23 +736,21 @@ TEST_CASE ("The Full view: the display across the top, the meters at its right, 
     CHECK (strip.getX() == 0);
     CHECK (strip.getWidth() == body.getWidth());
     CHECK (strip.getBottom() == body.getHeight());
-    CHECK (body.display().getBottom() < strip.getY());
+    CHECK (body.display().getBottom() <= strip.getY() + staple::ControlStrip::bulgeHeightFor (staple::tokens::knob::refined::wheelCompact));
     CHECK (body.outputMeter().getBottom() < strip.getY());
     CHECK (body.display().getRight() < body.gainReductionMeter().getX());
     checkStrip (strip);
 
-    // The refined look throughout: navy rims, amber arcs and glyphs; Gain and Ceiling at the large tier with their
-    // caption in the face.
     CHECK (strip.gain().knob().getLook() == staple::Knob::Look::refined);
-    CHECK (strip.gain().faceCaption() == "Gain");
-    CHECK (strip.ceiling().faceCaption() == "Ceiling");
-    CHECK (strip.gain().knob().getIdealSize() > strip.knob (ids::lookaheadId)->knob().getIdealSize());
-    CHECK (strip.knob (ids::lookaheadId)->knob().getIdealSize() > strip.knob (ids::clipId)->knob().getIdealSize());
+    CHECK (strip.gain().knob().getDiameter() == staple::tokens::knob::refined::wheelCompact);
+    CHECK (body.display().ceilingLine().isShowing());
+    CHECK (body.display().ceilingLine().displayedValue().endsWith ("dBTP"));
+    CHECK_FALSE (strip.ceiling().isShowing());
     CHECK (strip.releaseLinkRing().getStyle() == staple::ParameterRing::Style::hairline);
     CHECK (strip.curveRing().getStyle() == staple::ParameterRing::Style::hairline);
 }
 
-TEST_CASE ("The Compact view: the strip at Pro-L's Compact tiers across the top, the meters lying under it with the scale chip at their left, nothing overlapping at 960 x 520")
+TEST_CASE ("The Compact view: the same Gain wheel with a Ceiling readout across the top, the meters lying under it with the scale chip at their left, nothing overlapping at 960 x 520")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -739,7 +764,11 @@ TEST_CASE ("The Compact view: the strip at Pro-L's Compact tiers across the top,
     CHECK (editorOf (host).getWidth() == 960);
     CHECK (strip.getY() == 0);
     checkStrip (strip);
-    CHECK (strip.gain().knob().getIdealSize() < body.fullStrip().gain().knob().getIdealSize());
+    CHECK (strip.gain().knob().getIdealSize() == body.fullStrip().gain().knob().getIdealSize());
+    CHECK (strip.ceiling().isShowing());
+    CHECK (strip.getLocalBounds().contains (strip.ceiling().getBounds()));
+    CHECK (strip.ceiling().getBottom() <= strip.knob (ids::clipId)->getY());
+    CHECK (strip.tabOrder().back() == &strip.ceiling());
 
     // The lying meters under the strip, the scale chip at their left, all inside the body.
     auto& chip = body.compactScaleChip();
@@ -781,8 +810,8 @@ TEST_CASE ("The strip's knobs, rings, readings, ranges and defaults are the spec
         double low, high, byDefault;
     };
     for (const auto& row : { Row { ids::lookaheadId, "Lookahead", 0.0, 5.0, 1.0 }, Row { ids::attackId, "Attack", 0.0, 10.0, 2.0 },
-                             Row { ids::releaseId, "Release", 1.0, 1000.0, 200.0 }, Row { ids::transientLinkId, "Transients", 0.0, 100.0, 100.0 },
-                             Row { ids::releaseLinkId, "", 0.0, 100.0, 100.0 }, Row { ids::inflateEffectId, "Effect", 0.0, 100.0, 0.0 },
+                             Row { ids::releaseId, "Release", 1.0, 1000.0, 200.0 }, Row { ids::transientLinkId, "Link", 0.0, 100.0, 100.0 },
+                             Row { ids::releaseLinkId, "", 0.0, 100.0, 100.0 }, Row { ids::inflateEffectId, "Inflate", 0.0, 100.0, 0.0 },
                              Row { ids::inflateCurveId, "", -50.0, 50.0, 0.0 }, Row { ids::clipId, "Clip", 0.0, 6.0, 0.0 } })
     {
         CAPTURE (row.id);
@@ -798,27 +827,41 @@ TEST_CASE ("The strip's knobs, rings, readings, ranges and defaults are the spec
     CHECK_THAT (strip.releaseLinkRing().getValue(), WithinAbs (100.0, 1.0e-3));
     CHECK_THAT (strip.curveRing().getValue(), WithinAbs (0.0, 1.0e-3));
     CHECK (strip.autoReleaseButton().getToggleState());
-    // Gain and Ceiling read in their faces, the Ceiling in dBTP while True Peak is on.
+    // Compact keeps the same Ceiling parameter and True Peak unit as the Full view.
     CHECK (strip.gain().valueText() == "0.0 dB");
-    CHECK (strip.ceiling().valueText().endsWith ("dBTP"));
+    auto& body = bodyOf (host);
+    host.processor.session().setView (plugkit::ui::Session::View::compact);
+    host.settleUntil ([&] { return body.isCompact(); });
+    auto& ceiling = body.compactStrip().ceiling();
+    REQUIRE (ceiling.isShowing());
+    CHECK (ceiling.getButtonText().endsWith ("dBTP"));
+    host.set (ids::ceilingId, -3.0f);
+    host.settle();
+    CHECK_THAT (ceiling.setting().getValue(), WithinAbs (-3.0, 1.0e-4));
     host.set (ids::truePeakId, 0.0f);
     host.settle();
-    CHECK (strip.ceiling().valueText().endsWith ("dBFS"));
+    CHECK (ceiling.getButtonText().endsWith ("dBFS"));
+    host.settleUntil ([&] { return body.compactPeakMeter().unit() == "dBFS"; });
+    CHECK (body.compactPeakMeter().unit() == "dBFS");
+    host.processor.session().setView (plugkit::ui::Session::View::full);
+    host.settleUntil ([&] { return ! body.isCompact(); });
+    CHECK (body.display().ceilingLine().displayedValue().endsWith ("dBFS"));
+    CHECK_THAT (body.display().ceilingLine().getValue(), WithinAbs (-3.0, 1.0e-4));
     CHECK (staple::helpAt (&strip.gain().knob()).text.contains ("Alt/Option-drag"));
 }
 
-TEST_CASE ("Picking a Style on the strip sets its own Attack and Release with it, as one undo step; the host's Style moves neither, and the selector follows it")
+TEST_CASE ("Picking a Style in the footer sets its own Attack and Release with it, as one undo step; the host's Style moves neither, and the selector follows it")
 {
     Editor host;
-    auto& style = bodyOf (host).fullStrip().style();
+    auto& style = footerOf (host).styleSelector();
     auto& history = host.processor.session().editHistory();
-    CHECK (style.getCaption() == "Style");
-    CHECK (style.currentName() == "Transparent");
+    CHECK (style.getLabel() == "Style");
+    CHECK (style.chip().getButtonText() == "Transparent");
     host.set (ids::attackId, 8.0f);
     host.set (ids::releaseId, 700.0f);
     const int steps = history.undoSteps();
 
-    style.pick (static_cast<int> (limiter1::Style::punchy));
+    style.chip().pick (static_cast<int> (limiter1::Style::punchy));
     CHECK (host.value (ids::styleId) == static_cast<float> (limiter1::Style::punchy));
     CHECK_THAT (host.value (ids::attackId), WithinAbs (5.0, 1.0e-3));
     CHECK_THAT (host.value (ids::releaseId), WithinAbs (120.0, 1.0e-2));
@@ -829,13 +872,16 @@ TEST_CASE ("Picking a Style on the strip sets its own Attack and Release with it
     host.settle();
     CHECK (host.value (ids::styleId) == static_cast<float> (limiter1::Style::transparent));
     CHECK_THAT (host.value (ids::attackId), WithinAbs (8.0, 1.0e-3));
-    CHECK (style.currentName() == "Transparent");
+    CHECK (style.chip().getButtonText() == "Transparent");
 
     host.set (ids::styleId, static_cast<float> (limiter1::Style::loud));
     host.settle();
     CHECK_THAT (host.value (ids::attackId), WithinAbs (8.0, 1.0e-3));
-    CHECK (style.currentName() == "Loud");
-    CHECK (bodyOf (host).compactStrip().style().currentName() == "Loud");
+    CHECK (style.chip().getButtonText() == "Loud");
+    host.processor.session().setView (plugkit::ui::Session::View::compact);
+    host.settleUntil ([&] { return bodyOf (host).isCompact(); });
+    CHECK (style.isShowing());
+    CHECK (style.chip().getButtonText() == "Loud");
 }
 
 TEST_CASE ("Alt-dragging Gain moves the Ceiling the other way, 1:1 in dB, stopping at either end, as one undo step, in both views")
@@ -913,8 +959,10 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the speed chip, the Ceiling L
         CAPTURE (i, tab[i]->getTitle());
         CHECK (order (*tab[i]) < order (*tab[i + 1]));
     }
-    CHECK (tab.front() == &strip.gain().knob());
-    CHECK (tab.back() == &strip.ceiling().knob());
+    const std::vector<juce::Component*> expected { &strip.timingTab(), &strip.knob (ids::lookaheadId)->knob(),
+                                                  &strip.knob (ids::transientLinkId)->knob(), &strip.releaseLinkRing(), &strip.gain().knob(),
+                                                  &strip.knob (ids::inflateEffectId)->knob(), &strip.curveRing(), &strip.knob (ids::clipId)->knob() };
+    CHECK (tab == expected);
     CHECK (order (*tab.back()) < order (body.gainReductionMeter()));
     CHECK (order (body.outputMeter()) < order (body.loudnessMeter()));
     CHECK (body.loudnessToggle().getParentComponent() == &footerOf (host));
@@ -931,7 +979,7 @@ TEST_CASE ("The display's speed chip picks how fast the history scrolls, Medium 
     CHECK (display.speedSelector().chip().getButtonText() == "Fast");
 }
 
-TEST_CASE ("Snapshots: the Full view at its default size, its narrowest and the artboard's 1200 x 812, without the Loudness Panel and in Delta, then the Compact view with each of its meters, limiting a beat")
+TEST_CASE ("Snapshots: the Full view at its default size, its narrowest and the artboard's 1200 x 812, with the Loudness Panel and in Delta, then the Compact view with each of its meters, limiting a beat")
 {
     // Named as eq1's are, for a look beside them: LIMITER1_SCREENS=<dir> writes them there.
     Editor host;
@@ -951,12 +999,10 @@ TEST_CASE ("Snapshots: the Full view at its default size, its narrowest and the 
         writeShot (host, "full-1200");
         editorOf (host).setSize (window.defaultSize.x, window.defaultSize.y);
     }
-    // The Loudness toggle off gives the graph the panel's room.
-    click (body.loudnessToggle());
-    host.settle();
-    CHECK_FALSE (host.processor.loudnessShown());
+    showLoudness (host);
+    CHECK (host.processor.loudnessShown());
     playBeat (host, 1.04);
-    writeShot (host, "full-no-loudness");
+    writeShot (host, "full-loudness");
     click (body.loudnessToggle());
     host.settle();
     click (body.display().deltaButton());

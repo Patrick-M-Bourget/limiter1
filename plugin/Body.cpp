@@ -25,7 +25,8 @@ using Orientation = plugkit::ui::PeakMeter::Orientation;
 
 plugkit::ui::PeakMeter::Config outputConfig (PluginProcessor& p, Orientation orientation)
 {
-    return meters::outputConfig (orientation, [&p] { return p.heldSettings().ceilingDb; });
+    return meters::outputConfig (orientation, [&p] { return p.heldSettings().ceilingDb; },
+                                 [&p] (int ch) { return p.meterPeakDb (ch); }, [&p] { return p.meterTruePeak(); });
 }
 
 staple::ChoiceChip::Config targetChipConfig()
@@ -44,18 +45,18 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
     : plugkit::ui::EditorTick::Client (static_cast<juce::Component&> (*this)),
       processor (p),
       peaks (history, &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb, &LevelRecord::leftInputDb, &LevelRecord::rightInputDb,
-             p, *p.parameterState().getRawParameterValue (ids::globalBypassId)),
+             p, *p.parameterState().getRawParameterValue (ids::globalBypassId), &LevelRecord::gainReductionDb),
       picture (peaks, parameter (ids::ceilingId),
                { [&p] { return p.unityOn(); }, [&p] { return p.deltaOn(); }, [&p] { return p.getMainBusNumOutputChannels() == 1; },
                  [&p] (bool on) { p.setUnity (on); }, [&p] (bool on) { p.setDelta (on); } }),
       gainReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", meters::reductionConfig (Orientation::standing)),
       input (history, { &LevelRecord::leftInputDb, &LevelRecord::rightInputDb }, "Input", meters::inputConfig()),
-      output (history, { &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb }, "Output", outputConfig (p, Orientation::standing)),
+      output ("Output", outputConfig (p, Orientation::standing)),
       loudness (p, { .targetShortName = [&p] { return targetShortName (p.heldSettings().target); } }),
       target (*p.parameterState().getParameter (ids::targetId), p.session().editHistory(), targetChipConfig()),
-      fullControls (stripParameters(), Strip::Variant::full, [&p] (int index) { p.chooseStyle (static_cast<Style> (index)); }),
-      compactControls (stripParameters(), Strip::Variant::compact, [&p] (int index) { p.chooseStyle (static_cast<Style> (index)); }),
-      lyingOutput (history, { &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb }, "Output", outputConfig (p, Orientation::lying)),
+      fullControls (stripParameters(), Strip::Variant::full),
+      compactControls (stripParameters(), Strip::Variant::compact),
+      lyingOutput ("Output", outputConfig (p, Orientation::lying)),
       lyingReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", meters::reductionConfig (Orientation::lying)),
       lyingLoudness (p, { .orientation = plugkit::ui::LoudnessPanel::Orientation::lying,
                           .targetShortName = [&p] { return targetShortName (p.heldSettings().target); } }),
@@ -64,7 +65,9 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                  [this] { return scaleIndex; }, [this] (int index) { setCompactScale (index); })
 {
     setName ("Body");
-    peaks.setLoudnessLine ([&p] { return p.readLoudness().shortTerm; });
+    output.shareResetWith (lyingOutput);
+    gainReduction.shareResetWith (lyingReduction);
+    staple::setHelp (input, "Peak after Gain, before limiting. Click or press Space to reset the peak.", "Input");
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainReduction),
                                 static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&input),
                                 static_cast<juce::Component*> (&inputLabel), static_cast<juce::Component*> (&output),
@@ -239,6 +242,8 @@ void Body::tick (double)
         shownMatch = plan;
         using State = plugkit::ui::MatchPlan::State;
         const auto help = plugkit::ui::matchHelp (plan);
+        for (auto* panel : { &loudness, &lyingLoudness })
+            panel->pauseButton().setEnabled (plan.state != State::monitoring);
         for (auto* button : { &match, &lyingMatch })
         {
             button->setEnabled (plan.state == State::ready);
@@ -248,6 +253,10 @@ void Body::tick (double)
         for (auto* chip : { &target, &lyingTarget })
             staple::setHelp (*chip, plan.state == State::ready ? "The loudness to aim for" : "Match unavailable. " + help, "Target");
     }
+    picture.ceilingLine().setTruePeak (processor.heldSettings().truePeak);
+    const auto reading = processor.readLoudness();
+    picture.vuMeter().setLevels (processor.vuLevels(), processor.getMainBusNumOutputChannels() == 1);
+    picture.setLoudness (reading.shortTerm, reading.integrated, processor.loudnessPaused());
     picture.setGainReduction (gainReduction.shownDb (0));
 }
 

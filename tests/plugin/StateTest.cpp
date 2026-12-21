@@ -49,11 +49,11 @@ TEST_CASE ("The editor's view (Compact, the tray, the loudness meter) is saved w
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor saved;
-    CHECK (saved.loudnessShown());
+    CHECK_FALSE (saved.loudnessShown());
     CHECK_FALSE (saved.trayOpen());
     CHECK (saved.session().view() == plugkit::ui::Session::View::full);
     saved.setTrayOpen (true);
-    saved.setLoudnessShown (false);
+    saved.setLoudnessShown (true);
     saved.session().setView (plugkit::ui::Session::View::compact);
     REQUIRE (saved.canPauseLoudness());
     saved.pauseLoudness (true);
@@ -64,7 +64,7 @@ TEST_CASE ("The editor's view (Compact, the tray, the loudness meter) is saved w
     host::TemporaryProcessor restored;
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
     CHECK (restored.trayOpen());
-    CHECK_FALSE (restored.loudnessShown());
+    CHECK (restored.loudnessShown());
     CHECK (restored.session().view() == plugkit::ui::Session::View::compact);
     CHECK_FALSE (restored.loudnessPaused());
 
@@ -77,6 +77,7 @@ TEST_CASE ("The editor's view (Compact, the tray, the loudness meter) is saved w
     xml->removeAttribute ("loudness");
     juce::MemoryBlock older;
     juce::AudioProcessor::copyXmlToBinary (*xml, older);
+    restored.setLoudnessShown (false);
     restored.setStateInformation (older.getData(), static_cast<int> (older.getSize()));
     CHECK (restored.loudnessShown());
 }
@@ -176,4 +177,126 @@ TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain 
 TEST_CASE ("Global Bypass is plugkit's, so Presets and A/B sides leave it out")
 {
     CHECK (juce::String (limiter1::parameters::globalBypassId) == plugkit::ui::globalBypassId);
+}
+
+TEST_CASE ("The output snapshot follows the final buffer including true peaks and clears when its units change")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    constexpr int block = 480;
+    processor.prepareToPlay (48000.0, block);
+    processor.skipLevels();
+    juce::AudioBuffer<float> audio (2, block);
+    juce::MidiBuffer midi;
+    limiter1::LevelRecord records[64];
+    for (const bool tp : { true, false })
+    {
+        set (processor, limiter1::parameters::truePeakId, tp ? 1.0f : 0.0f);
+        plugkit::truepeak::Meter reference;
+        reference.prepare (2);
+        double samplePeak = 0.0;
+        for (int b = 0; b < 20; ++b)
+        {
+            for (int i = 0; i < block; ++i)
+            {
+                // A quarter-rate tone with peaks between samples.
+                const float level = (i % 4 < 2 ? 1.0f : -1.0f) * (tp ? 0.2f : 0.05f);
+                audio.setSample (0, i, level);
+                audio.setSample (1, i, 0.5f * level);
+            }
+            processor.processBlock (audio, midi);
+            if (b < 10)
+            {
+                reference.process (audio.getArrayOfReadPointers(), 2, block);
+                (void) reference.take();
+                processor.readLevels (records, 64);
+                continue;
+            }
+            samplePeak = std::max (samplePeak, static_cast<double> (audio.getMagnitude (0, block)));
+            reference.process (audio.getArrayOfReadPointers(), 2, block);
+        }
+        processor.readLevels (records, 64);
+        const double db = processor.meterPeakDb (0);
+        REQUIRE (reference.peak() > samplePeak * 1.25);
+        CHECK (processor.meterTruePeak() == tp);
+        CHECK (db == Catch::Approx (20.0 * std::log10 (tp ? reference.peak() : samplePeak)).margin (0.15));
+        CHECK (processor.meterPeakDb (1) < db - 5.9);
+        CHECK (processor.meterPeakDb (0) == db);
+        processor.readLevels (records, 64);
+        CHECK (processor.meterPeakDb (0) == plugkit::levelFloorDb);
+    }
+}
+
+TEST_CASE ("Programme measurement holds through monitoring and bypass and Match waits for a fresh window after restart")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    constexpr int block = 480;
+    processor.prepareToPlay (48000.0, block);
+    juce::AudioBuffer<float> buffer (2, block);
+    juce::MidiBuffer midi;
+    const auto play = [&] (int blocks, float amplitude, bool bypass = false) {
+        for (int b = 0; b < blocks; ++b)
+        {
+            for (int i = 0; i < block; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    buffer.setSample (ch, i, amplitude * static_cast<float> (std::sin (juce::MathConstants<double>::twoPi * i / 48.0)));
+            if (bypass) processor.processBlockBypassed (buffer, midi);
+            else processor.processBlock (buffer, midi);
+        }
+    };
+    using State = plugkit::ui::MatchPlan::State;
+    play (310, 0.05f);
+    const auto measured = processor.readLoudness();
+    const auto maximum = processor.loudestShortTermLufs();
+    REQUIRE (processor.matchPlan().state == State::ready);
+    for (int mode : { 0, 1, 2, 3 })
+    {
+        processor.setUnity (mode == 0 || mode == 2);
+        processor.setDelta (mode == 1 || mode == 2);
+        play (30, 0.9f, mode == 3);
+        CHECK (processor.loudnessPaused());
+        CHECK (processor.matchPlan().state == State::monitoring);
+        CHECK (processor.readLoudness().seconds == measured.seconds);
+        CHECK (processor.loudestShortTermLufs() == maximum);
+    }
+    play (50, 0.05f);
+    CHECK_FALSE (processor.loudnessPaused());
+    CHECK (processor.readLoudness().seconds > measured.seconds);
+    processor.pauseLoudness (true);
+    processor.restartLoudness();
+    play (10, 0.8f);
+    play (5, 0.01f); // Clear playback latency before measuring the quieter programme.
+    CHECK (processor.matchPlan().state == State::noReading);
+    processor.pauseLoudness (false);
+    play (299, 0.01f);
+    CHECK (processor.matchPlan().state == State::noReading);
+    play (11, 0.01f);
+    CHECK (processor.matchPlan().state == State::ready);
+    CHECK (processor.loudestShortTermLufs() < maximum - 8);
+}
+
+TEST_CASE ("Final VU follows stereo output and clears on bypass")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    processor.prepareToPlay (48000.0, 480);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> audio (2, 480);
+    for (int b = 0; b < 100; ++b)
+    {
+        for (int i = 0; i < 480; ++i)
+        {
+            const float sine = static_cast<float> (std::sin (juce::MathConstants<double>::twoPi * i / 48.0));
+            audio.setSample (0, i, 0.2f * sine);
+            audio.setSample (1, i, 0.1f * sine);
+        }
+        processor.processBlock (audio, midi);
+    }
+    const auto levels = processor.vuLevels();
+    CHECK (levels[0] == Catch::Approx (0.2).margin (0.002));
+    CHECK (levels[1] == Catch::Approx (0.1).margin (0.002));
+    processor.processBlockBypassed (audio, midi);
+    CHECK (processor.vuLevels()[0] == 0.0f);
+    CHECK (processor.vuLevels()[1] == 0.0f);
 }

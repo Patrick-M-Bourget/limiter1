@@ -251,3 +251,88 @@ TEST_CASE ("The DC filter takes a DC offset away, and Off passes it")
         CHECK_THAT (samples.back(), WithinAbs (on ? 0.0f : 0.1f, 1.0e-6f));
     }
 }
+
+TEST_CASE ("Gain reduction reports the deepest simultaneous cut on one channel, including the output catch")
+{
+    auto settings = limiter1::test::plain();
+    settings.attackMs = 0.5;
+    settings.transientLinkPercent = 0.0;
+    settings.releaseLinkPercent = 0.0;
+    settings.output.gainDb = GENERATE (0.0, 4.5);
+    limiter1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, blockSize, 2);
+
+    // A short overshoot on the left and a sustained peak on the right:
+    // the fast and slow stages reach their maxima on different channels.
+    Played input { std::vector<float> (plugkit::runSamples, 0.15f), std::vector<float> (plugkit::runSamples, 1.8f) };
+    input.left.front() = 2.0f;
+    const auto output = play (engine, input);
+    double deepest = 0.0;
+    for (std::size_t i = 0; i < input.left.size(); ++i)
+    {
+        const double ratio = std::max (static_cast<double> (input.left[i]) / output.left[i], static_cast<double> (input.right[i]) / output.right[i]);
+        deepest = std::max (deepest, settings.output.gainDb + plugkit::gainToDecibels (ratio));
+    }
+    limiter1::LevelRecord record;
+    REQUIRE (engine.readLevels (&record, 1) == 1);
+    CHECK_THAT (record.gainReductionDb, WithinAbs (deepest, 0.0001));
+    if (settings.output.gainDb == 0.0)
+        CHECK (record.gainReductionDb < record.transientDb + record.releaseDb - 0.1);
+}
+
+TEST_CASE ("Gain reduction history aligns the oversampled stages with the delayed output")
+{
+    auto settings = limiter1::test::plain();
+    settings.oversampling = GENERATE (Oversampling::x1, Oversampling::x2, Oversampling::x4, Oversampling::x8);
+    settings.truePeak = GENERATE (false, true);
+    settings.attackMs = 0.0;
+    constexpr double rate = 48000.0;
+    const int latency = limiter1::Engine::latencySamplesFor (settings, rate);
+    const int expectedRun = 1 + latency / plugkit::runSamples;
+    const int at = expectedRun * plugkit::runSamples + 4 - latency;
+    CAPTURE (settings.oversampling, settings.truePeak, latency);
+    limiter1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (rate, blockSize, 1);
+    std::vector<float> samples (static_cast<std::size_t> (expectedRun + 1) * plugkit::runSamples);
+    samples[static_cast<std::size_t> (at)] = 1.3f;
+    for (auto& sample : samples)
+    {
+        float* channels[] = { &sample };
+        engine.process (channels, 1, 1);
+    }
+    for (int run = 0; run <= expectedRun; ++run)
+    {
+        limiter1::LevelRecord record;
+        REQUIRE (engine.readLevels (&record, 1) == 1);
+        if (run < expectedRun)
+            CHECK (record.releaseDb == 0.0);
+        else
+        {
+            CHECK (record.releaseDb > 1.0);
+            CHECK (record.gainReductionDb >= record.releaseDb);
+        }
+    }
+}
+
+TEST_CASE ("Programme metering excludes monitor and bypass transitions all the way back to dry settings")
+{
+    const auto mode = GENERATE (&Settings::unity, &Settings::delta, &Settings::globalBypass);
+    auto settings = limiter1::test::plain();
+    limiter1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, blockSize, 2);
+    REQUIRE_FALSE (engine.monitoring());
+    settings.*mode = true;
+    engine.setSettings (settings);
+    CHECK (engine.monitoring());
+    const auto input = music (48000.0, 0.5);
+    play (engine, input);
+    CHECK (engine.monitoring());
+    settings.*mode = false;
+    engine.setSettings (settings);
+    CHECK (engine.monitoring());
+    play (engine, input);
+    CHECK_FALSE (engine.monitoring());
+}

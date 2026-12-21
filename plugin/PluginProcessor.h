@@ -3,6 +3,7 @@
 #include "Parameters.h"
 #include "limiter1/Engine.h"
 #include "plugkit/Loudness.h"
+#include "plugkit/VuDetector.h"
 #include "plugkit/OutputLevelTap.h"
 #include "plugkit/ui/ClipLights.h"
 #include "plugkit/ui/LatencyReporter.h"
@@ -116,8 +117,8 @@ public:
     bool trayOpen() const { return tray.load(); }
     void setTrayOpen (bool open) { tray.store (open); }
 
-    // Whether the Full view shows its loudness meter (the Loudness toggle under the meters): the editor's view too, saved
-    // with the session the same way, shown unless a session says otherwise. Any thread.
+    // New instances start in Level. Preserve the last loudness view in saved sessions.
+    // Sessions predating the view preference retain their original loudness panel.
     bool loudnessShown() const { return loudnessColumn.load(); }
     void setLoudnessShown (bool shown) { loudnessColumn.store (shown); }
 
@@ -131,9 +132,15 @@ public:
     bool isClipLit (int channel) const override { return clipLights.isLit (channel); }
     void clearClipLights() override { clipLights.clear(); }
 
+    // Message thread. Stereo linear sine-peak equivalents after output processing.
+    std::array<float, 2> vuLevels() const;
+
     // The level history's source, on the message thread.
-    int readLevels (LevelRecord* destination, int maxRecords) override { return engine.readLevels (destination, maxRecords); }
-    void skipLevels() override { engine.skipLevels(); }
+    int readLevels (LevelRecord* destination, int maxRecords) override;
+    void skipLevels() override;
+    // One final-output snapshot per history tick, shared by Full and Compact.
+    double meterPeakDb (int channel) const { return meterPeaks[static_cast<std::size_t> (channel)]; }
+    bool meterTruePeak() const { return meterTP; }
     int levelHistoryCapacity() const override { return engine.levelHistoryCapacity(); }
 
     // The Loudness Meter's source, on the message thread.
@@ -143,11 +150,12 @@ public:
     // The Loudness Panel's pause: the Tap holds every reading until it goes on. Like Unity and Delta, never saved: a
     // restored session or a new instance measures. Any thread.
     bool canPauseLoudness() const override { return true; }
-    void pauseLoudness (bool paused) override { loudness.setPaused (paused); }
-    bool loudnessPaused() const override { return loudness.isPaused(); }
+    void pauseLoudness (bool paused) override { userPaused.store (paused); }
+    bool loudnessPaused() const override { return userPaused.load() || measuringMonitor(); }
 
 private:
     void play (juce::AudioBuffer<float>& buffer, bool hostBypassed);
+    bool measuringMonitor() const { return unityOn() || deltaOn() || monitorHold.load(); }
 
     juce::AudioProcessorValueTreeState parameters;
     parameters::SettingsReader reader { parameters };
@@ -160,12 +168,25 @@ private:
     plugkit::ui::LatencyReporter latency { *this };
     // The meters' feeds, from the audio thread to the editor's.
     std::array<plugkit::OutputLevelTap, plugkit::ui::ClipLights::numChannels> outputLevels;
+    // Invalidate old sample peaks when TP switches. A reader overlapping a change
+    // discards that mixed frame, leaving the new mode's subsequent peaks intact.
+    std::atomic<unsigned> peakGeneration { 0 };
+    std::array<double, 2> meterPeaks { plugkit::levelFloorDb, plugkit::levelFloorDb };
+    bool meterTP = true;
+    plugkit::VuDetector vu;
+    std::atomic<std::array<float, 2>> vuOutput { std::array<float, 2> {} };
+    static_assert (decltype (vuOutput)::is_always_lock_free);
+    std::atomic<unsigned> vuFrame { 0 };
+    mutable unsigned lastVuFrame = 0;
+    mutable double lastVuUpdateMs = 0;
     plugkit::ui::ClipLights clipLights;
     plugkit::loudness::Tap loudness;
     plugkit::loudness::Reading shownLoudness;
+    // Audio thread only. A restart may occur part way through a 100 ms meter step.
+    int partialStep = 0, samplesUntilMatch = 0;
     std::atomic<double> loudestShortTerm { plugkit::loudness::silence };
-    std::atomic<bool> loudestRestartAsked { false };
-    std::atomic<bool> tray { false }, loudnessColumn { true };
+    std::atomic<bool> loudestRestartAsked { false }, userPaused { false }, monitorHold { false };
+    std::atomic<bool> tray { false }, loudnessColumn { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

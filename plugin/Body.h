@@ -102,7 +102,7 @@ private:
     plugkit::ui::PeakMeter gainReduction;
     plugkit::ui::MeterLabel gainReductionLabel { "GR" };
     plugkit::ui::PeakMeter input;
-    plugkit::ui::MeterLabel inputLabel { "In" };
+    plugkit::ui::MeterLabel inputLabel { "Drive" };
     plugkit::ui::PeakMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
     plugkit::ui::LoudnessPanel loudness;
