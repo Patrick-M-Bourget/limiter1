@@ -463,7 +463,7 @@ TEST_CASE ("The bar's view icon and the UI Scale menu's View section switch the 
     CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::window.defaultSize.x);
 }
 
-TEST_CASE ("The display's top bar: the State Light's Gain Reduction, Unity and Delta")
+TEST_CASE ("The display's Gain Reduction and the footer's Unity and Delta")
 {
     Editor host;
     auto& display = bodyOf (host).display();
@@ -472,10 +472,15 @@ TEST_CASE ("The display's top bar: the State Light's Gain Reduction, Unity and D
     CHECK (limiter1::Display::stateTextFor (2.44) == "2.4 dB");
     CHECK (limiter1::Display::stateTextFor (0.0) == "Clear");
 
+    CHECK (staple::helpTextOf (display.unityButton()).contains ("louder"));
+    CHECK (staple::helpTextOf (display.deltaButton()).contains ("Inflate"));
     // Unity and Delta are the processor's, in no undo step; Delta shows only what the limiter takes away.
     const int steps = host.processor.session().editHistory().undoSteps();
     click (display.unityButton());
     click (display.deltaButton());
+    host.settle();
+    CHECK (staple::helpTextOf (display.unityButton()).contains ("again"));
+    CHECK (staple::helpTextOf (display.deltaButton()).contains ("again"));
     CHECK (host.processor.unityOn());
     CHECK (host.processor.deltaOn());
     CHECK (display.graph().delta());
