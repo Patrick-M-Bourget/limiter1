@@ -131,10 +131,10 @@ TEST_CASE ("Paused, the loudness readings hold while audio plays; a restart clea
     CHECK (history.canUndo() == couldUndo);
 }
 
-TEST_CASE ("The Full view opens at 1060 x 660 and resizes; the Compact view is 960 x 520 and doesn't")
+TEST_CASE ("The Full view opens at 1100 x 700 and resizes; the Compact view is 960 x 520 and doesn't")
 {
     using limiter1::PluginProcessor;
-    CHECK (PluginProcessor::window.defaultSize == juce::Point<int> { 1060, 660 });
+    CHECK (PluginProcessor::window.defaultSize == juce::Point<int> { 1100, 700 });
     CHECK (PluginProcessor::window.minimum.x >= 960);
     CHECK (PluginProcessor::window.maximum.x > PluginProcessor::window.defaultSize.x);
     CHECK (PluginProcessor::compactWindow.defaultSize == juce::Point<int> { 960, 520 });
