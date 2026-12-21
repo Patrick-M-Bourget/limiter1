@@ -2,19 +2,8 @@
 
 #include "plugkit/ui/LimiterMeterLayout.h"
 
-// limiter1's editor body, in plugkit's two views (Session::View, picked in the footer's Full | Compact switch or the UI
-// Scale menu), in the refined suite look Pat picked on the limiter1 Claude Design canvas (Dec 14: Full A, Compact A).
-//
-// The Full view, where every instance opens: the input meter before the display (LimiterDisplay.h), Gain Reduction,
-// Output and Loudness meters at its right, and the refined strip (LimiterStrip.h) along the bottom: Gain | Style over Timing |
-// Channel Linking, Inflate and Clip | Ceiling. The Ceiling is also the display's Ceiling Line.
-//
-// The Compact view: the same strip at Pro-L 2's measured Compact tiers across the top, and under it the
-// meters lying down, the output's peaks and the Gain Reduction, with the scale chip at their left (-48,
-// -32, -16 dB, K-14, or Loudness, which shows the lying Loudness Panel with its own Target chip and Match). The chip is
-// the editor's own choice, kept in no session.
-//
-// Each view has its own Strip, the same names and behaviour (the suite's rule: one view's users understand the other).
+// Level, VU and Loudness share the Full display between the DRIVE, GR and OUT meters.
+// Compact keeps the same controls with horizontal meters or the Loudness panel.
 
 #include "plugkit/ui/LimiterDisplay.h"
 #include "plugkit/ui/LimiterStrip.h"
@@ -24,7 +13,6 @@
 #include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/PeakMeter.h"
-#include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/ChoiceChip.h"
 #include "plugkit/ui/staple/controls/PillButton.h"
 
@@ -55,14 +43,13 @@ public:
 
     Display& display() { return picture; }
     // The meter column: Gain Reduction, the input and output levels, and the Loudness Panel with its Target chip and
-    // Match. Loudness visibility lives in the footer.
+    // Match. Loudness occupies the main display.
     plugkit::ui::PeakMeter& gainReductionMeter() { return gainReduction; }
     plugkit::ui::PeakMeter& inputMeter() { return input; }
     plugkit::ui::PeakMeter& outputMeter() { return output; }
     plugkit::ui::LoudnessPanel& loudnessMeter() { return loudness; }
     staple::ChoiceChip& targetChip() { return target; }
     staple::PillButton& matchButton() { return match; }
-    staple::PillButton& loudnessToggle() { return loudnessShown; }
     // The Target's short name on its chip and the scale chip ("Strm"), and the chip's text ("−14 (Strm)", "Off").
     static juce::String targetShortName (Target target);
     static juce::String targetChipText (Target target);
@@ -88,16 +75,16 @@ public:
     static constexpr int metersGap = plugkit::ui::limiterMeters::gap;
 
 private:
-    // Follows the processor: the display's Gain Reduction, Match's reach, and the loudness column a restored session
+    // Follows the processor: the display's Gain Reduction, Match's reach, and the Loudness view a restored session
     // opens or closes.
     void tick (double seconds) override;
     juce::RangedAudioParameter& parameter (const juce::String& id);
     // Shows what the view calls for.
     void showWhatIsOpen();
-    void showLoudness (bool shown);
 
     PluginProcessor& processor;
     plugkit::ui::PeakHistoryGraph peaks;
+    plugkit::ui::LoudnessPanel loudness;
     Display picture;
     plugkit::ui::PeakMeter gainReduction;
     plugkit::ui::MeterLabel gainReductionLabel { "GR" };
@@ -105,11 +92,9 @@ private:
     plugkit::ui::MeterLabel inputLabel { "Drive" };
     plugkit::ui::PeakMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
-    plugkit::ui::LoudnessPanel loudness;
     staple::ChoiceChip target;
     std::optional<plugkit::ui::MatchPlan> shownMatch;
-    staple::PillButton match { "Match" }, loudnessShown { "Loudness" };
-    bool loudnessColumnShown = true;
+    staple::PillButton match { "Match" };
     Strip::Parameters stripParameters();
     Strip fullControls, compactControls;
     plugkit::ui::PeakMeter lyingOutput, lyingReduction;

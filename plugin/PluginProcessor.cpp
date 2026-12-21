@@ -113,8 +113,6 @@ void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSampl
     vu.prepare (sampleRate);
     vuOutput.store ({});
     loudness.prepare (sampleRate, channels);
-    partialStep = 0;
-    samplesUntilMatch = plugkit::loudness::stepsPerShortTerm * loudness.audioMeter().samplesPerStep();
     monitorHold.store (false);
     loudestShortTerm.store (plugkit::loudness::silence);
     publishedSincePrepare = false;
@@ -186,24 +184,14 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     vuFrame.fetch_add (1, std::memory_order_release);
 
     // Hold the programme (including Match) through monitor and bypass fades.
-    const int step = loudness.audioMeter().samplesPerStep();
-    if (loudestRestartAsked.exchange (false))
-    {
-        // The rolling display retains the partial step. Exclude it from Match.
-        samplesUntilMatch = plugkit::loudness::stepsPerShortTerm * step + (partialStep == 0 ? 0 : step - partialStep);
-        loudness.askReset();
-        loudestShortTerm.store (plugkit::loudness::silence);
-    }
+    const auto request = restartRequested.load();
+    const bool restart = request != restartApplied.load();
+    if (restart) loudness.askReset();
     loudness.setPaused (monitoring || userPaused.load());
     loudness.process (main.getArrayOfReadPointers(), channels, samples);
-    if (loudness.isPaused()) return;
-    partialStep = (partialStep + samples) % step;
-    samplesUntilMatch = std::max (0, samplesUntilMatch - samples);
-    const auto& reading = loudness.audioMeter().reading();
-    // Restart deliberately retains the rolling displays. Only a complete
-    // post-restart short-term window can contribute to the next Match.
-    if (samplesUntilMatch == 0 && reading.shortTerm > loudestShortTerm.load())
-        loudestShortTerm.store (reading.shortTerm);
+    // The meter sees every 100 ms step, even if one host callback spans several.
+    loudestShortTerm.store (loudness.audioMeter().reading().loudestShortTerm);
+    if (restart) restartApplied.store (request);
 }
 
 std::array<float, 2> PluginProcessor::vuLevels() const
@@ -257,14 +245,18 @@ plugkit::OutputLevel PluginProcessor::readOutputLevel (int channel)
 
 plugkit::loudness::Reading PluginProcessor::readLoudness()
 {
+    // A stopped host may not process the reset until playback resumes.
+    const bool waiting = restartRequested.load() != restartApplied.load();
     if (const auto* latest = loudness.takeLatest())
         shownLoudness = *latest;
-    return shownLoudness;
+    auto result = shownLoudness;
+    if (waiting) result.clearProgramme();
+    return result;
 }
 
 void PluginProcessor::restartLoudness()
 {
-    loudestRestartAsked.store (true);
+    restartRequested.fetch_add (1);
 }
 
 double PluginProcessor::loudnessTargetLufs() const
@@ -276,7 +268,7 @@ double PluginProcessor::loudnessTargetLufs() const
 plugkit::ui::MatchPlan PluginProcessor::matchPlan() const
 {
     if (measuringMonitor()) return { plugkit::ui::MatchPlan::State::monitoring };
-    const double loudest = loudestRestartAsked.load() ? plugkit::loudness::silence : loudestShortTermLufs();
+    const double loudest = loudestShortTermLufs();
     const auto& range = parameterRanges::gain;
     return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, heldSettings().gainDb, range.low, range.high);
 }
@@ -332,6 +324,10 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
         setLoudnessShown (state.getProperty (loudnessProperty).toString() != hiddenText);
         state.removeProperty (loudnessProperty, nullptr);
     });
+    // Hosts can restore a different session into an already playing instance.
+    // Neither the old programme nor its manual pause belongs to that session.
+    restartLoudness();
+    pauseLoudness (false);
 }
 
 } // namespace limiter1

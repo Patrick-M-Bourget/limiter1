@@ -98,7 +98,7 @@ PluginEditor::PluginEditor (PluginProcessor& p)
       footerComponent (p)
 {
     editorTick().add (history);
-    bodyComponent.display().attachFooter (footerComponent, bodyComponent.loudnessToggle());
+    bodyComponent.display().attachFooter (footerComponent, bodyComponent.outputMeter());
     open (bodyComponent, footerComponent);
 }
 

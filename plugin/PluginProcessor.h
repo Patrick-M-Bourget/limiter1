@@ -124,7 +124,10 @@ public:
 
     // The loudest Short-term loudness since the loudness last restarted, in LUFS (minus infinity before one). Any
     // thread.
-    double loudestShortTermLufs() const { return loudestShortTerm.load(); }
+    double loudestShortTermLufs() const
+    {
+        return restartRequested.load() != restartApplied.load() ? plugkit::loudness::silence : loudestShortTerm.load();
+    }
 
     // The Output Meter's source, on the message thread: the main bus's channels.
     int outputLevelChannels() const override { return std::clamp (getMainBusNumOutputChannels(), 1, plugkit::ui::ClipLights::numChannels); }
@@ -155,7 +158,7 @@ public:
 
 private:
     void play (juce::AudioBuffer<float>& buffer, bool hostBypassed);
-    bool measuringMonitor() const { return unityOn() || deltaOn() || monitorHold.load(); }
+    bool measuringMonitor() const { return unityOn() || deltaOn() || monitorHold.load() || heldSettings().globalBypass; }
 
     juce::AudioProcessorValueTreeState parameters;
     parameters::SettingsReader reader { parameters };
@@ -182,10 +185,10 @@ private:
     plugkit::ui::ClipLights clipLights;
     plugkit::loudness::Tap loudness;
     plugkit::loudness::Reading shownLoudness;
-    // Audio thread only. A restart may occur part way through a 100 ms meter step.
-    int partialStep = 0, samplesUntilMatch = 0;
     std::atomic<double> loudestShortTerm { plugkit::loudness::silence };
-    std::atomic<bool> loudestRestartAsked { false }, userPaused { false }, monitorHold { false };
+    // A second restart requested during an audio block must survive its completion.
+    std::atomic<unsigned> restartRequested { 0 }, restartApplied { 0 };
+    std::atomic<bool> userPaused { false }, monitorHold { false };
     std::atomic<bool> tray { false }, loudnessColumn { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
