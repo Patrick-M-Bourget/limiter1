@@ -12,10 +12,10 @@ limiter1's own terms. The terms it shares with every plugin on plugkit (Engine, 
 - **Ceiling**: the highest peak out, -12 to 0 dB: in dBTP with True Peak on, dBFS with it off. The Ceiling Line on the graph drags it.
 - **Target**: a loudness to aim for (Streaming -14, Apple Music -16, Podcast -16, Broadcast -23, Loud master -9 LUFS) or Off, picked on the Target chip under the Loudness Panel ("-14 (Strm)"). The panel's number and bars take their colour from it.
 - **Match** adjusts Gain once using the difference between Target and the loudest three-second window since Restart. Unity, Delta and bypass hold measurement and disable Match.
-- **Loudness** shares a display with Level and VU. The session remembers whether the detailed Loudness view was selected.
+- **Loudness** shares a display with Level and VU. The session remembers the selected display and the 0 VU reference.
 - **Max true peak** measures the programme since Restart, independently of the resettable OUT reading. Unity, Delta and bypass hold it.
 - **Range** measures loudness variation in LU and stays blank until two windows qualify.
 - **VU** displays the average output with one needle per channel. The calibration menu sets the sine peak level corresponding to 0 VU.
 - **Timing** above Lookahead opens Attack, Release and Auto Release.
 - **Link** sets transient linking. The outer ring sets Release Link.
-- **Compact** keeps the centre Gain wheel and places Ceiling above Clip. Meter Scale chooses a range for OUT or replaces OUT and GR with the Loudness panel.
+- **Compact** places Gain beside DRIVE. Level, VU, Loudness, Ceiling and the vertical meters remain available. Switch to Full to adjust Lookahead, Timing, Link, Inflate or Clip.

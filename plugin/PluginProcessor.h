@@ -77,8 +77,7 @@ public:
     // Full view shares Comp1's medium default while retaining its own resize limits.
     static constexpr plugkit::ui::Session::Window window { { staple::tokens::layout::editorMediumWidth, staple::tokens::layout::editorMediumHeight },
                                                        { 960, 640 }, { 2560, 1600 } };
-    // The Compact view's (plugkit's Full and Compact views, picked in the bottom bar or the UI Scale menu): the strip of
-    // controls over the horizontal meters, at one size, 960 x 520.
+    // Compact keeps Gain beside the live display and vertical meters at one fixed size.
     static constexpr plugkit::ui::Session::Window compactWindow { { 960, 520 }, { 960, 520 }, { 960, 520 } };
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -112,15 +111,18 @@ public:
     // and Attack or Release moved after a pick keeps its value until the next pick. Message thread.
     void chooseStyle (Style style);
 
-    // Whether the Full view's Advanced tray (at the display's bottom-left) is open: the editor's view, saved with the
-    // session, in no Preset, A/B side or undo step. Any thread.
+    // The Full layout's Timing tray is session state, independent of presets, A/B and undo.
     bool trayOpen() const { return tray.load(); }
     void setTrayOpen (bool open) { tray.store (open); }
 
-    // New instances start in Level. Preserve the last loudness view in saved sessions.
+    // New instances start in Level. Sessions remember the display and 0 VU reference.
     // Sessions predating the view preference retain their original loudness panel.
-    bool loudnessShown() const { return loudnessColumn.load(); }
-    void setLoudnessShown (bool shown) { loudnessColumn.store (shown); }
+    int meterView() const { return meterSelection.load(); }
+    void setMeterView (int index) { meterSelection.store (index >= 0 && index <= 2 ? index : 0); }
+    int vuReference() const { return vuCalibration.load(); }
+    void setVuReference (int index) { vuCalibration.store (index >= 0 && index <= 4 ? index : 2); }
+    bool loudnessShown() const { return meterView() == 2; }
+    void setLoudnessShown (bool shown) { setMeterView (shown ? 2 : 0); }
 
     // The loudest Short-term loudness since the loudness last restarted, in LUFS (minus infinity before one). Any
     // thread.
@@ -189,7 +191,8 @@ private:
     // A second restart requested during an audio block must survive its completion.
     std::atomic<unsigned> restartRequested { 0 }, restartApplied { 0 };
     std::atomic<bool> userPaused { false }, monitorHold { false };
-    std::atomic<bool> tray { false }, loudnessColumn { false };
+    std::atomic<bool> tray { false };
+    std::atomic<int> meterSelection { 0 }, vuCalibration { 2 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

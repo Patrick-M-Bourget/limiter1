@@ -20,7 +20,7 @@ namespace
 {
 
 const juce::Identifier versionProperty { "version" }, advancedProperty { "advanced" }, trayProperty { "tray" },
-    loudnessProperty { "loudness" };
+    loudnessProperty { "loudness" }, vuProperty { "vu" }, vuReferenceProperty { "vuReferenceIndex" };
 const juce::String openText { "open" }, closedText { "closed" }, shownText { "shown" }, hiddenText { "hidden" };
 
 // Brings a saved state, or a Preset, from an older version up to stateVersion, one version at a time.
@@ -305,7 +305,12 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = sessionState.saved();
     state.setProperty (trayProperty, trayOpen() ? openText : closedText, nullptr);
-    state.setProperty (loudnessProperty, loudnessShown() ? shownText : hiddenText, nullptr);
+    // Keep the old Loudness flag readable by earlier hosts. VU is an additional
+    // choice when Loudness is hidden, independent of Full or Compact.
+    const int selected = meterView();
+    state.setProperty (loudnessProperty, selected == 2 ? shownText : hiddenText, nullptr);
+    state.setProperty (vuProperty, selected == 1 ? shownText : hiddenText, nullptr);
+    state.setProperty (vuReferenceProperty, vuReference(), nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -321,7 +326,12 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
         state.removeProperty (advancedProperty, nullptr);
         setTrayOpen (state.getProperty (trayProperty).toString() == openText);
         state.removeProperty (trayProperty, nullptr);
-        setLoudnessShown (state.getProperty (loudnessProperty).toString() != hiddenText);
+        const bool loud = state.getProperty (loudnessProperty).toString() != hiddenText;
+        const bool vuSelected = state.getProperty (vuProperty).toString() == shownText;
+        setMeterView (loud ? 2 : vuSelected ? 1 : 0);
+        setVuReference (static_cast<int> (state.getProperty (vuReferenceProperty, 2)));
+        state.removeProperty (vuProperty, nullptr);
+        state.removeProperty (vuReferenceProperty, nullptr);
         state.removeProperty (loudnessProperty, nullptr);
     });
     // Hosts can restore a different session into an already playing instance.
