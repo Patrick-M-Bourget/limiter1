@@ -804,7 +804,7 @@ TEST_CASE ("The strip's knobs, rings, readings, ranges and defaults are the spec
     host.set (ids::truePeakId, 0.0f);
     host.settle();
     CHECK (strip.ceiling().valueText().endsWith ("dBFS"));
-    CHECK (staple::helpAt (&strip.gain().knob()).text.contains ("Alt-drag"));
+    CHECK (staple::helpAt (&strip.gain().knob()).text.contains ("Alt/Option-drag"));
 }
 
 TEST_CASE ("Picking a Style on the strip sets its own Attack and Release with it, as one undo step; the host's Style moves neither, and the selector follows it")
