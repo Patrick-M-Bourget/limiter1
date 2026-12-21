@@ -78,8 +78,10 @@ TEST_CASE ("The editor's view (Compact, the tray, the loudness meter) is saved w
     juce::MemoryBlock older;
     juce::AudioProcessor::copyXmlToBinary (*xml, older);
     restored.setLoudnessShown (false);
+    restored.pauseLoudness (true);
     restored.setStateInformation (older.getData(), static_cast<int> (older.getSize()));
     CHECK (restored.loudnessShown());
+    CHECK_FALSE (restored.loudnessPaused());
 }
 
 TEST_CASE ("Paused, the loudness readings hold while audio plays; a restart clears them; the editor's view states are no undo step")
@@ -153,7 +155,9 @@ TEST_CASE ("A state of another plugin's type changes nothing")
     CHECK (before == Catch::Approx (-3.0f).margin (1.0e-4));
     juce::MemoryBlock other;
     juce::AudioProcessor::copyXmlToBinary (juce::XmlElement ("not_limiter1"), other);
+    processor.pauseLoudness (true);
     processor.setStateInformation (other.getData(), static_cast<int> (other.getSize()));
+    CHECK (processor.loudnessPaused());
     CHECK (value (processor, limiter1::parameters::outputGainId) == before);
 }
 
@@ -265,15 +269,24 @@ TEST_CASE ("Programme measurement holds through monitoring and bypass and Match 
     CHECK (processor.readLoudness().seconds > measured.seconds);
     processor.pauseLoudness (true);
     processor.restartLoudness();
+    // Even a stopped host should show the reset before it sends the next block.
+    CHECK (processor.readLoudness().truePeak == 0);
+    CHECK (processor.readLoudness().seconds == 0);
+    CHECK (processor.readLoudness().integrated == plugkit::loudness::silence);
+    CHECK (processor.loudestShortTermLufs() == plugkit::loudness::silence);
     play (10, 0.8f);
     play (5, 0.01f); // Clear playback latency before measuring the quieter programme.
     CHECK (processor.matchPlan().state == State::noReading);
     processor.pauseLoudness (false);
     play (299, 0.01f);
     CHECK (processor.matchPlan().state == State::noReading);
-    play (11, 0.01f);
+    play (1, 0.01f);
+    CHECK (processor.readLoudness().seconds == Catch::Approx (3.0));
+    CHECK (processor.readLoudness().loudestShortTerm == processor.loudestShortTermLufs());
     CHECK (processor.matchPlan().state == State::ready);
     CHECK (processor.loudestShortTermLufs() < maximum - 8);
+    set (processor, limiter1::parameters::globalBypassId, 1.0f);
+    CHECK (processor.matchPlan().state == State::monitoring);
 }
 
 TEST_CASE ("Final VU follows stereo output and clears on bypass")

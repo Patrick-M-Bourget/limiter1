@@ -42,8 +42,8 @@ void click (juce::Component& target)
 void showLoudness (Editor& host)
 {
     auto& body = bodyOf (host);
-    if (! body.loudnessToggle().getToggleState())
-        click (body.loudnessToggle());
+    if (body.display().views().chosen() != 2)
+        click (body.display().views().segment (2));
     host.settle();
     REQUIRE (body.loudnessMeter().isShowing());
 }
@@ -101,7 +101,7 @@ void writeShot (Editor& host, const juce::String& name) { harness::writeSnapshot
 
 } // namespace
 
-TEST_CASE ("The meter column: Gain Reduction, the input and output levels, and the Loudness Panel, the Loudness toggle under them")
+TEST_CASE ("Loudness keeps DRIVE, GR and OUT visible around the display")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -113,16 +113,16 @@ TEST_CASE ("The meter column: Gain Reduction, the input and output levels, and t
     auto& out = body.outputMeter();
     auto& loudness = body.loudnessMeter();
     for (juce::Component* c : { static_cast<juce::Component*> (&gr), static_cast<juce::Component*> (&in),
-                                static_cast<juce::Component*> (&out), static_cast<juce::Component*> (&loudness),
-                                static_cast<juce::Component*> (&body.loudnessToggle()) })
+                                static_cast<juce::Component*> (&out), static_cast<juce::Component*> (&loudness) })
         CHECK (c->isShowing());
     // Input before the graph, reduction and output after it.
     CHECK (body.display().getRight() < gr.getX());
     CHECK (in.getRight() < body.display().getX());
     CHECK (gr.getRight() <= out.getX());
-    CHECK (out.getRight() <= loudness.getX());
-    CHECK (loudness.getRight() <= body.getWidth());
-    CHECK (loudness.getWidth() == plugkit::ui::LoudnessPanel::standingWidth);
+    CHECK (out.getRight() <= body.getWidth());
+    CHECK (body.display().getBounds().contains (body.getLocalArea (&loudness, loudness.getLocalBounds())));
+    CHECK (loudness.getWidth() > body.display().getWidth() / 2);
+    CHECK (loudness.barsArea().getWidth() > loudness.barsArea().getHeight());
     CHECK (gr.config().kind == plugkit::ui::PeakMeter::Kind::reduction);
     CHECK (in.bars() == 2);
     CHECK (out.bars() == 2);
@@ -139,6 +139,15 @@ TEST_CASE ("The meter column: Gain Reduction, the input and output levels, and t
     CHECK (gr.unit() == "dB");
     CHECK (in.unit() == "dBFS");
     CHECK (out.unit() == "dBTP");
+    auto& range = body.display().rangeSelector().chip();
+    REQUIRE (range.choiceNames().size() == 4);
+    range.pick (2);
+    CHECK (out.config().lowDb == -16);
+    CHECK (gr.config().lowDb == -12);
+    range.pick (3);
+    CHECK (out.config().labelOffsetDb == 14);
+    range.pick (0);
+    CHECK (out.config().lowDb == -48);
 
     // The output's held peak reads green while it stays under the Ceiling, else not.
     REQUIRE (out.config().numberColour != nullptr);
@@ -243,39 +252,81 @@ TEST_CASE ("The Loudness Panel's pause holds the readings and its restart clears
     CHECK_FALSE (std::isfinite (host.processor.readLoudness().integrated));
 }
 
-TEST_CASE ("The Loudness toggle hides the loudness column, widening the graph, kept with the session")
+TEST_CASE ("Level, VU and Loudness share a fixed display, meter positions and editable Ceiling")
 {
     Editor host;
     auto& body = bodyOf (host);
+    auto& display = body.display();
+    auto& views = display.views();
+    const auto& window = limiter1::PluginProcessor::window;
+    const auto size = GENERATE (false, true) ? window.minimum : window.defaultSize;
+    editorOf (host).setSize (size.x, size.y);
     host.settle();
-    auto& toggle = body.loudnessToggle();
-    CHECK_FALSE (toggle.getToggleState());
-    showLoudness (host);
-    CHECK (toggle.getToggleState());
-    CHECK (toggle.getButtonText() == "Loudness");
-    // In the shared footer, after the display speed selector.
-    CHECK (toggle.getParentComponent() == &footerOf (host));
-    CHECK (toggle.getX() > body.display().speedSelector().getRight());
-    const int graphWidth = body.display().getWidth();
+    REQUIRE (views.chosen() == 0);
+    const auto positions = [&] {
+        return std::vector { display.getBounds(), body.inputMeter().getBounds(), body.gainReductionMeter().getBounds(),
+                             body.outputMeter().getBounds(), body.fullStrip().getBounds(), body.fullStrip().gain().getBounds() };
+    };
+    const auto original = positions();
     const int steps = host.processor.session().editHistory().undoSteps();
-    click (toggle);
-    host.settle();
-    CHECK_FALSE (host.processor.loudnessShown());
-    CHECK_FALSE (body.loudnessMeter().isVisible());
-    CHECK (body.display().getWidth() == graphWidth + body.loudnessMeter().getWidth() + limiter1::Body::metersGap);
-    CHECK (body.outputMeter().getRight() <= body.getWidth());
-    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+    for (int choice : { 2, 1, 2, 0 })
+    {
+        CAPTURE (size.x, choice);
+        auto& button = views.segment (choice);
+        REQUIRE (button.isShowing());
+        REQUIRE (display.getComponentAt (display.getLocalPoint (&button, button.getLocalBounds().getCentre())) == &button);
+        click (button);
+        host.settle();
+        CHECK (views.chosen() == choice);
+        CHECK (display.graph().isShowing() == (choice == 0));
+        CHECK (display.vuMeter().isShowing() == (choice == 1));
+        CHECK (body.loudnessMeter().isShowing() == (choice == 2));
+        CHECK (host.processor.loudnessShown() == (choice == 2));
+        CHECK (positions() == original);
+        auto& ceiling = display.ceilingLine();
+        CHECK (display.getComponentAt (display.getLocalPoint (&ceiling, ceiling.pillBounds().getCentre().roundToInt())) == &ceiling);
+        if (choice != 2) continue;
 
-    const auto saved = savedSession (host.processor);
-    reopen (host);
-    CHECK_FALSE (bodyOf (host).loudnessMeter().isVisible());
-    CHECK_FALSE (bodyOf (host).loudnessToggle().getToggleState());
-    click (bodyOf (host).loudnessToggle());
+        auto& panel = body.loudnessMeter();
+        std::vector<juce::Component*> controls { &panel.readingChip(), &panel.scaleChip(), &panel.pauseButton(),
+                                                 &panel.restartButton(), &body.targetChip(), &body.matchButton() };
+        std::vector<juce::Rectangle<int>> taken;
+        for (auto* control : controls)
+        {
+            CAPTURE (control->getName());
+            REQUIRE (control->isShowing());
+            const auto area = display.getLocalArea (control, control->getLocalBounds());
+            REQUIRE_FALSE (area.isEmpty());
+            CHECK (display.getLocalBounds().contains (area));
+            CHECK (area.getY() >= views.getBottom());
+            for (auto previous : taken) CHECK_FALSE (previous.intersects (area));
+            taken.push_back (area);
+        }
+    }
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+}
+
+TEST_CASE ("Loudness survives reopening and Compact, while restoring a Level session returns to Level")
+{
+    Editor host;
     host.settle();
-    CHECK (bodyOf (host).loudnessMeter().isShowing());
-    host.processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
-    host.settleUntil ([&] { return ! bodyOf (host).loudnessMeter().isVisible(); });
-    CHECK_FALSE (bodyOf (host).loudnessMeter().isVisible());
+    const auto level = savedSession (host.processor);
+    showLoudness (host);
+    REQUIRE (host.processor.loudnessShown());
+    reopen (host);
+    auto& body = bodyOf (host);
+    CHECK (body.loudnessMeter().isShowing());
+    CHECK (body.display().views().chosen() == 2);
+    host.processor.session().setView (plugkit::ui::Session::View::compact);
+    host.settleUntil ([&] { return body.isCompact(); });
+    CHECK_FALSE (body.loudnessMeter().isShowing());
+    host.processor.session().setView (plugkit::ui::Session::View::full);
+    host.settleUntil ([&] { return body.loudnessMeter().isShowing(); });
+    CHECK (body.display().views().chosen() == 2);
+    host.processor.setStateInformation (level.getData(), static_cast<int> (level.getSize()));
+    host.settleUntil ([&] { return body.display().graph().isShowing(); });
+    CHECK_FALSE (body.loudnessMeter().isShowing());
+    CHECK (body.display().views().chosen() == 0);
 }
 
 TEST_CASE ("The bottom bar, left to right: Style, the Quality readout, then the Output readout, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
@@ -300,10 +351,7 @@ TEST_CASE ("The bottom bar, left to right: Style, the Quality readout, then the 
     host.settle();
     std::vector<juce::Component*> order { &footer.styleSelector(), &footer.qualityReadout(), &display.unityButton(), &display.deltaButton() };
     if (! compact)
-    {
-        order.push_back (&display.speedSelector());
-        order.push_back (&bodyOf (host).loudnessToggle());
-    }
+        order.insert (order.end(), { &display.speedSelector(), &display.rangeSelector() });
     order.insert (order.end(), { &footer.outputReadout(), &footer.viewSwitch(), &footer.uiScaleMenu() });
     CHECK (footer.items() == order);
     for (size_t i = 0; i < order.size(); ++i)
@@ -952,7 +1000,7 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the speed chip, the Ceiling L
     const auto order = [] (juce::Component& c) { return c.getExplicitFocusOrder(); };
     CHECK (order (display.unityButton()) < order (display.deltaButton()));
     CHECK (order (display.deltaButton()) < order (display.speedSelector()));
-    CHECK (order (display.speedSelector()) < order (body.loudnessToggle()));
+    CHECK (order (display.views()) < order (display.ceilingLine()));
     const auto tab = strip.tabOrder();
     for (size_t i = 0; i + 1 < tab.size(); ++i)
     {
@@ -964,8 +1012,7 @@ TEST_CASE ("Tab goes as the eye does: the top bar, the speed chip, the Ceiling L
                                                   &strip.knob (ids::inflateEffectId)->knob(), &strip.curveRing(), &strip.knob (ids::clipId)->knob() };
     CHECK (tab == expected);
     CHECK (order (*tab.back()) < order (body.gainReductionMeter()));
-    CHECK (order (body.outputMeter()) < order (body.loudnessMeter()));
-    CHECK (body.loudnessToggle().getParentComponent() == &footerOf (host));
+    CHECK (order (body.gainReductionMeter()) < order (body.outputMeter()));
 }
 
 TEST_CASE ("The display's speed chip picks how fast the history scrolls, Medium to start")
@@ -1001,9 +1048,9 @@ TEST_CASE ("Snapshots: the Full view at its default size, its narrowest and the 
     }
     showLoudness (host);
     CHECK (host.processor.loudnessShown());
-    playBeat (host, 1.04);
+    playBeat (host, 3.54);
     writeShot (host, "full-loudness");
-    click (body.loudnessToggle());
+    click (body.display().views().segment (0));
     host.settle();
     click (body.display().deltaButton());
     host.settleAnimations();

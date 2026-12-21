@@ -20,7 +20,7 @@ namespace limiter1
 // The footer keeps the product wording for oversampling Off ("No OS").
 juce::String qualityText (const Settings& settings);
 
-// Both views keep Unity and Delta in the footer. Full also shows Display and the loudness toggle.
+// Both views keep Unity and Delta in the footer. Full also shows Scroll and the OUT meter range.
 // Quality opens the processing settings. Output opens the shared gain, pan and polarity controls.
 class Footer final : public plugkit::ui::PluginFooter
 {
