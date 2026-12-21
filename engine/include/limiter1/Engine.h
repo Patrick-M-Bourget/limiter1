@@ -43,11 +43,9 @@ struct LevelRecord
 {
     // The limiter's input, after the DC filter and Gain, as a sample peak: what it is asked to hold under the Ceiling.
     double leftInputDb = plugkit::levelFloorDb, rightInputDb = plugkit::levelFloorDb;
-    // The limiter's output, before the Output section and Dither, as a sample peak: what the Ceiling holds. Under
-    // Delta, what
-    // the limiter takes away.
+    // Sample peak after the Output section, catch and monitoring, before dither and bypass.
     double leftOutputDb = plugkit::levelFloorDb, rightOutputDb = plugkit::levelFloorDb;
-    // The most Gain Reduction in the run: both stages and the catch, and each stage alone.
+    // Greatest simultaneous attenuation across channels on the output timeline, followed by separate stage maxima.
     double gainReductionDb = 0.0;
     double transientDb = 0.0, releaseDb = 0.0;
 };
@@ -87,6 +85,9 @@ public:
     int readLevels (LevelRecord* destination, int maxRecords) { return history.pop (destination, maxRecords); }
     void skipLevels() { history.skip(); }
     int levelHistoryCapacity() const { return history.capacity(); }
+
+    // Audio thread, before process(): exclude Unity, Delta, bypass and all transitions from programme measurement.
+    bool monitoring() const { return current.globalBypass || ! bypassShare.isSettled() || limiter.monitoring(); }
 
     // What Unity takes off now, in dB (0 or less), whether or not Unity is on. Audio thread.
     double unityOffsetDb() const { return limiter.unityOffsetDb(); }

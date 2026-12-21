@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 
 #include "Parameters.h"
+#include "plugkit/ui/staple/Help.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -50,6 +51,8 @@ juce::String qualityText (const Settings& settings)
 
 // The Quality summary ("TP · 4x · DC") beside Global Bypass, as on the Full A artboard.
 Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)), processor (p),
+      style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
+             plugkit::ui::FooterSelector::presetChoice ({ .choose = [&p] (int i) { p.chooseStyle (static_cast<Style> (i)); } })),
       qualityCard ({ *p.parameterState().getParameter (parameters::truePeakId),
                      *p.parameterState().getParameter (parameters::oversamplingId),
                      *p.parameterState().getParameter (parameters::ditherId),
@@ -58,6 +61,8 @@ Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.ses
                    p.session().editHistory())
 {
     qualityCard.attachTo (quality, *this);
+    staple::setHelp (style.chip(), "Choose a limiting response. Each style sets Attack and Release together.", "Style");
+    addLeft (style);
     addLeft (quality);
     refresh();
 }

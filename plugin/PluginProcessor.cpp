@@ -110,7 +110,12 @@ void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSampl
     engine.prepare (sampleRate, maximumExpectedSamplesPerBlock, channels);
     for (auto& tap : outputLevels)
         tap.prepare (sampleRate);
+    vu.prepare (sampleRate);
+    vuOutput.store ({});
     loudness.prepare (sampleRate, channels);
+    partialStep = 0;
+    samplesUntilMatch = plugkit::loudness::stepsPerShortTerm * loudness.audioMeter().samplesPerStep();
+    monitorHold.store (false);
     loudestShortTerm.store (plugkit::loudness::silence);
     publishedSincePrepare = false;
     latency.reportNow (Engine::latencySamplesFor (reader.read(), sampleRate));
@@ -140,6 +145,18 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     // only when they differ from the last. The host's bypass rides along, as Global Bypass.
     auto settings = reader.read();
     settings.globalBypass = settings.globalBypass || hostBypassed;
+    if (! publishedSincePrepare || settings.truePeak != publishedSettings.truePeak)
+    {
+        peakGeneration.fetch_add (1); // odd while switching
+        for (auto& tap : outputLevels)
+        {
+            (void) tap.read();
+            tap.setTruePeak (settings.truePeak);
+        }
+        // Even generation, with bit 1 identifying TP.
+        const auto previous = peakGeneration.load();
+        peakGeneration.store ((previous & ~3u) + 4u + (settings.truePeak ? 2u : 0u));
+    }
     if (! publishedSincePrepare || settings != publishedSettings)
     {
         publishedSettings = settings;
@@ -152,21 +169,83 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     auto main = getBusBuffer (buffer, false, 0);
     const int channels = main.getNumChannels();
     const int samples = main.getNumSamples();
+    const bool monitoring = engine.monitoring();
+    monitorHold.store (monitoring);
     engine.process (main.getArrayOfWritePointers(), channels, samples);
 
     for (int ch = 0; ch < std::min (channels, static_cast<int> (outputLevels.size())); ++ch)
     {
         auto& tap = outputLevels[static_cast<std::size_t> (ch)];
-        tap.setTruePeak (settings.truePeak);
         tap.process (main.getReadPointer (ch), samples);
     }
-    loudness.process (main.getArrayOfReadPointers(), channels, samples);
-    // The loudest Short-term reading, for Match, kept here so no reading the editor misses is lost.
-    const double shortTerm = loudness.audioMeter().reading().shortTerm;
+    if (settings.globalBypass)
+        vu.reset();
+    else
+        vu.process (main.getArrayOfReadPointers(), channels, samples);
+    vuOutput.store (vu.levels(), std::memory_order_relaxed);
+    vuFrame.fetch_add (1, std::memory_order_release);
+
+    // Hold the programme (including Match) through monitor and bypass fades.
+    const int step = loudness.audioMeter().samplesPerStep();
     if (loudestRestartAsked.exchange (false))
+    {
+        // The rolling display retains the partial step. Exclude it from Match.
+        samplesUntilMatch = plugkit::loudness::stepsPerShortTerm * step + (partialStep == 0 ? 0 : step - partialStep);
+        loudness.askReset();
         loudestShortTerm.store (plugkit::loudness::silence);
-    if (shortTerm > loudestShortTerm.load())
-        loudestShortTerm.store (shortTerm);
+    }
+    loudness.setPaused (monitoring || userPaused.load());
+    loudness.process (main.getArrayOfReadPointers(), channels, samples);
+    if (loudness.isPaused()) return;
+    partialStep = (partialStep + samples) % step;
+    samplesUntilMatch = std::max (0, samplesUntilMatch - samples);
+    const auto& reading = loudness.audioMeter().reading();
+    // Restart deliberately retains the rolling displays. Only a complete
+    // post-restart short-term window can contribute to the next Match.
+    if (samplesUntilMatch == 0 && reading.shortTerm > loudestShortTerm.load())
+        loudestShortTerm.store (reading.shortTerm);
+}
+
+std::array<float, 2> PluginProcessor::vuLevels() const
+{
+    // Some hosts stop sending audio entirely on transport stop. Only the
+    // message thread needs a clock. Leave time for a large callback interval.
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto frame = vuFrame.load (std::memory_order_acquire);
+    if (frame != lastVuFrame)
+    {
+        lastVuFrame = frame;
+        lastVuUpdateMs = now;
+    }
+    auto levels = vuOutput.load (std::memory_order_relaxed);
+    const auto idleMs = now - lastVuUpdateMs - 150.0;
+    if (idleMs > 0)
+    {
+        const float release = idleMs >= 500.0 ? 0.0f : static_cast<float> (std::exp (-idleMs / 65.0));
+        for (float& level : levels) level *= release;
+    }
+    return levels;
+}
+
+void PluginProcessor::skipLevels()
+{
+    engine.skipLevels();
+    for (auto& tap : outputLevels)
+        (void) tap.read();
+    meterPeaks.fill (plugkit::levelFloorDb);
+    meterTP = heldSettings().truePeak;
+}
+
+int PluginProcessor::readLevels (LevelRecord* destination, int maxRecords)
+{
+    const auto generation = peakGeneration.load();
+    const bool tp = heldSettings().truePeak;
+    meterPeaks[0] = readOutputLevel (0).peakDb;
+    meterPeaks[1] = outputLevelChannels() == 1 ? meterPeaks[0] : readOutputLevel (1).peakDb;
+    if (generation != peakGeneration.load() || (generation & 1u) != 0 || ((generation & 2u) != 0) != tp)
+        meterPeaks.fill (plugkit::levelFloorDb);
+    meterTP = tp;
+    return engine.readLevels (destination, maxRecords);
 }
 
 plugkit::OutputLevel PluginProcessor::readOutputLevel (int channel)
@@ -185,7 +264,6 @@ plugkit::loudness::Reading PluginProcessor::readLoudness()
 
 void PluginProcessor::restartLoudness()
 {
-    loudness.askReset();
     loudestRestartAsked.store (true);
 }
 
@@ -197,6 +275,7 @@ double PluginProcessor::loudnessTargetLufs() const
 
 plugkit::ui::MatchPlan PluginProcessor::matchPlan() const
 {
+    if (measuringMonitor()) return { plugkit::ui::MatchPlan::State::monitoring };
     const double loudest = loudestRestartAsked.load() ? plugkit::loudness::silence : loudestShortTermLufs();
     const auto& range = parameterRanges::gain;
     return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, heldSettings().gainDb, range.low, range.high);

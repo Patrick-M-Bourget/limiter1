@@ -165,7 +165,7 @@ void Engine::endRun()
                                .rightInputDb = toDb (runInputPeak[static_cast<std::size_t> (right)]),
                                .leftOutputDb = toDb (runOutputPeak[0]),
                                .rightOutputDb = toDb (runOutputPeak[static_cast<std::size_t> (right)]),
-                               .gainReductionDb = reductionOf (reduction.transientDb + reduction.releaseDb + reduction.catchDb),
+                               .gainReductionDb = reductionOf (reduction.totalDb),
                                .transientDb = reductionOf (reduction.transientDb),
                                .releaseDb = reductionOf (reduction.releaseDb) };
     history.push (record);
