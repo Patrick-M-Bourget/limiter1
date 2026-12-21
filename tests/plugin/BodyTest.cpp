@@ -500,6 +500,32 @@ TEST_CASE ("The display's Gain Reduction and the footer's Unity and Delta")
     CHECK (display.stateText().endsWith (" dB"));
 }
 
+TEST_CASE ("Unity and Delta stay visible across bypass and editor reopening")
+{
+    Editor host;
+    auto& display = bodyOf (host).display();
+    const auto position = display.deltaButton().getBounds();
+    click (display.unityButton());
+    click (display.deltaButton());
+    host.set (ids::globalBypassId, 1.0f);
+    host.settle();
+    CHECK (host.processor.unityOn());
+    CHECK (host.processor.deltaOn());
+    host.set (ids::globalBypassId, 0.0f);
+    host.editor.reset();
+    reopen (host);
+    auto& next = bodyOf (host).display();
+    CHECK (next.deltaButton().getBounds() == position);
+    CHECK (next.unityButton().getButtonText() == "Unity On");
+    CHECK (next.deltaButton().getButtonText() == "Delta On");
+    CHECK (next.graph().delta());
+    host.processor.setUnity (false);
+    host.processor.setDelta (false);
+    host.settleUntil ([&] { return ! next.deltaButton().getToggleState(); });
+    CHECK (next.unityButton().getButtonText() == "Unity");
+    CHECK (next.deltaButton().getButtonText() == "Delta");
+}
+
 TEST_CASE ("The display is one combined waveform: the louder channel, the Gain Reduction hanging from the top with a tag at most every half second, the Short-term loudness line and one Ceiling Line")
 {
     Editor host;

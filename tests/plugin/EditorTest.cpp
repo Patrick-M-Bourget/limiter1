@@ -89,7 +89,7 @@ TEST_CASE ("Every main control's name is under it, and what it does shows in the
     // Gain's wheel at the strip's left, its name under it; Lookahead's knob on the strip.
     auto& gain = editor.body().fullStrip().gain().knob();
     CHECK (gain.isShowing());
-    CHECK (staple::helpAt (&gain).text.startsWith ("How much louder"));
+    CHECK (staple::helpAt (&gain).text.contains ("Gain and Ceiling in opposite directions"));
     CHECK (staple::helpAt (&gain).title == "Gain");
     auto& lookahead = host.showing<staple::Knob> ("Lookahead");
     CHECK (staple::helpAt (&lookahead).text == "How far ahead it sees a peak coming");
