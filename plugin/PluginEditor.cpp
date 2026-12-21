@@ -95,10 +95,6 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     editorTick().add (history);
     content().addAndMakeVisible (bodyComponent);
     bodyComponent.setExplicitFocusOrder (firstFocusOrder);
-    // A view picked in the UI Scale menu's View section or on the footer's Full | Compact switch: either sets the
-    // session's view, and the other follows it on the tick.
-    footerComponent.uiScaleMenu().onPicked = [this] (int) { applyUiScale(); };
-    footerComponent.viewSwitch().onPicked = [this] { applyUiScale(); };
     bodyComponent.display().attachFooter (footerComponent, bodyComponent.loudnessToggle());
     open (footerComponent);
 }
