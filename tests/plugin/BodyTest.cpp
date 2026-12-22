@@ -115,7 +115,10 @@ TEST_CASE ("Loudness keeps DRIVE, GR and OUT visible around the display")
     for (juce::Component* c : { static_cast<juce::Component*> (&gr), static_cast<juce::Component*> (&in),
                                 static_cast<juce::Component*> (&out), static_cast<juce::Component*> (&loudness) })
         CHECK (c->isShowing());
-    // Input before the graph, reduction and output after it.
+    // Drive before the graph, reduction and output after it.
+    CHECK (in.getTitle() == "Drive");
+    CHECK (staple::helpAt (&in).title == "Drive");
+    CHECK (staple::helpTextOf (in).contains ("Peak after Gain, before limiting"));
     CHECK (body.display().getRight() < gr.getX());
     CHECK (in.getRight() < body.display().getX());
     CHECK (gr.getRight() <= out.getX());
