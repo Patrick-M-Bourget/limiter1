@@ -155,12 +155,12 @@ TEST_CASE ("Loudness keeps DRIVE, GR and OUT visible around the display")
     CHECK (out.config().numberColour (-0.5) != staple::tokens::colour::meter1);
     host.set (ids::gainId, 12.0f);
     playBeat (host, 1.5);
-    host.settleUntil ([&] { return out.heldDb() > -12.0 && gr.heldDb() > 0.5; });
+    REQUIRE (host.settleUntil ([&] { return in.heldDb() > -12.0 && out.heldDb() > -12.0 && gr.heldDb() > 0.5; }));
     CHECK (out.heldDb() <= host.processor.heldSettings().ceilingDb + 0.05);
     CHECK (out.config().numberColour (out.heldDb()) == staple::tokens::colour::meter1);
     CHECK (gr.heldDb() > 0.5);
-    // The input's peak, before the limiter, is louder than the output's.
-    CHECK (in.shownDb (0) >= out.shownDb (0) - 0.1);
+    // Compare the same passage. DRIVE and OUT bars decay independently after the last beat.
+    CHECK (in.heldDb() > out.heldDb());
 }
 
 TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like -14 (Strm)")
