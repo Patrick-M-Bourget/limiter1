@@ -406,6 +406,7 @@ TEST_CASE ("The bottom bar, left to right: Input, Style, the Quality readout, th
             CHECK (order[i]->getExplicitFocusOrder() < order[i + 1]->getExplicitFocusOrder());
         }
     }
+    CHECK (display.rangeSelector().getWidth() >= display.rangeSelector().getIdealWidth());
     CHECK (footer.qualityReadout().getWidth() >= footer.qualityReadout().getShrunkWidth());
     CHECK (footer.outputReadout().getWidth() >= footer.outputReadout().getIdealWidth());
     CHECK (footer.viewSwitch().getWidth() == footer.viewSwitch().idealWidth());
@@ -639,6 +640,32 @@ TEST_CASE ("The display's Gain Reduction and the footer's Unity and Delta")
     playBeat (host, 1.5);
     host.settleUntil ([&] { return display.stateText() != "Clear"; });
     CHECK (display.stateText().endsWith (" dB"));
+}
+
+TEST_CASE ("Monitoring names the audible mode on every tab in Full and Compact")
+{
+    Editor host;
+    const auto compact = GENERATE (false, true);
+    host.processor.session().setView (compact ? plugkit::ui::Session::View::compact : plugkit::ui::Session::View::full);
+    REQUIRE (host.settleUntil ([&] { return bodyOf (host).isCompact() == compact; }));
+    auto& display = bodyOf (host).display();
+    const auto status = [&] { return display.views().getDescription(); };
+    const auto held = juce::String::fromUTF8 (" · LUFS held");
+    click (display.deltaButton());
+    REQUIRE (host.settleUntil ([&] { return status() == "Delta" + held; }));
+    for (int view : { 1, 2, 0 })
+    {
+        click (display.views().segment (view));
+        host.settle();
+        CHECK (display.views().chosen() == view);
+        CHECK (status() == "Delta" + held);
+    }
+    click (display.unityButton());
+    CHECK (host.settleUntil ([&] { return status() == "Unity + Delta" + held; }));
+    click (display.deltaButton());
+    CHECK (host.settleUntil ([&] { return status() == "Unity" + held; }));
+    click (display.unityButton());
+    CHECK (host.settleUntil ([&] { return ! status().contains ("Unity") && ! status().contains ("Delta"); }));
 }
 
 TEST_CASE ("Unity and Delta stay visible across bypass and editor reopening")
