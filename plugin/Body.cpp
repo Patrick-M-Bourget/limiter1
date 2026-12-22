@@ -48,13 +48,13 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                { [&p] { return p.unityOn(); }, [&p] { return p.deltaOn(); }, [&p] { return p.getMainBusNumOutputChannels() == 1; },
                  [&p] (bool on) { p.setUnity (on); }, [&p] (bool on) { p.setDelta (on); } }, &loudness),
       gainReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", meters::reductionConfig (Orientation::standing)),
-      input (history, { &LevelRecord::leftInputDb, &LevelRecord::rightInputDb }, "Input", meters::inputConfig()),
+      input (history, { &LevelRecord::leftInputDb, &LevelRecord::rightInputDb }, "Drive", meters::inputConfig()),
       output ("Output", outputConfig (p)),
       target (*p.parameterState().getParameter (ids::targetId), p.session().editHistory(), targetChipConfig()),
       controls (stripParameters(), picture.ceilingLine())
 {
     setName ("Body");
-    staple::setHelp (input, "Peak after Gain, before limiting. Click or press Space to reset the peak.", "Input");
+    staple::setHelp (input, "Peak after Gain, before limiting. Click or press Space to reset the peak.", "Drive");
     for (juce::Component* c : { static_cast<juce::Component*> (&picture), static_cast<juce::Component*> (&gainReduction),
                                 static_cast<juce::Component*> (&gainReductionLabel), static_cast<juce::Component*> (&input),
                                 static_cast<juce::Component*> (&inputLabel), static_cast<juce::Component*> (&output),
