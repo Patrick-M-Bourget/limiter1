@@ -1,4 +1,4 @@
-// The shared Gain strip, Timing popover, footer Style, graph and Ceiling,
+// The shared Gain strip, Timing drawer, footer Style, graph and Ceiling,
 // level and loudness meters, controls, keyboard navigation and editor captures.
 
 #include "Parameters.h"
@@ -368,7 +368,7 @@ TEST_CASE ("VU selection and calibration follow the session through editor reope
     CHECK (vu.calibration().chip().getButtonText().contains ("18"));
 }
 
-TEST_CASE ("The bottom bar, left to right: Style, the Quality readout, then the Output readout, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
+TEST_CASE ("The bottom bar, left to right: Input, Style, the Quality readout, then the Output readout, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
 {
     Editor host;
     auto& footer = footerOf (host);
@@ -388,7 +388,7 @@ TEST_CASE ("The bottom bar, left to right: Style, the Quality readout, then the 
     host.set (ids::globalBypassId, 1.0f);
     host.settleUntil ([&] { return editorOf (host).header().globalBypass().isBypassed() && footer.qualityReadout().getButtonText().contains ("24 bit"); });
     host.settle();
-    const std::vector<juce::Component*> order { &footer.styleSelector(), &footer.qualityReadout(), &display.unityButton(),
+    const std::vector<juce::Component*> order { &footer.inputReadout(), &footer.styleSelector(), &footer.qualityReadout(), &display.unityButton(),
                                                &display.deltaButton(), &display.speedSelector(), &display.rangeSelector(),
                                                &footer.outputReadout(), &footer.viewSwitch(), &footer.uiScaleMenu() };
     CHECK (footer.items() == order);
@@ -403,7 +403,7 @@ TEST_CASE ("The bottom bar, left to right: Style, the Quality readout, then the 
             CHECK (order[i]->getExplicitFocusOrder() < order[i + 1]->getExplicitFocusOrder());
         }
     }
-    CHECK_FALSE (footer.qualityReadout().isShrunk());
+    CHECK (footer.qualityReadout().getWidth() >= footer.qualityReadout().getShrunkWidth());
     CHECK (footer.outputReadout().getWidth() >= footer.outputReadout().getIdealWidth());
     CHECK (footer.viewSwitch().getWidth() == footer.viewSwitch().idealWidth());
 
@@ -412,22 +412,24 @@ TEST_CASE ("The bottom bar, left to right: Style, the Quality readout, then the 
 
 TEST_CASE ("The Quality readout reads True Peak, the Oversampling, Dither and the DC Filter as they play")
 {
-    limiter1::Settings settings;
-    CHECK (limiter1::qualityText (settings) == juce::String::fromUTF8 ("TP \xc2\xb7 4x \xc2\xb7 DC"));
-    settings.truePeak = false;
-    settings.oversampling = limiter1::Oversampling::x1;
-    settings.dither = limiter1::DitherDepth::bits16;
-    settings.dcFilter = false;
-    CHECK (limiter1::qualityText (settings) == juce::String::fromUTF8 ("No OS \xc2\xb7 16 bit"));
-
     Editor host;
     auto& readout = footerOf (host).qualityReadout();
+    CHECK (readout.getButtonText() == juce::String::fromUTF8 ("TP \xc2\xb7 4x \xc2\xb7 DC"));
+    host.set (ids::truePeakId, 0);
+    host.set (ids::oversamplingId, 0);
+    host.set (ids::ditherId, 1);
+    host.set (ids::dcFilterId, 0);
+    host.settleUntil ([&] { return readout.getButtonText().contains ("No OS"); });
+    CHECK (readout.getButtonText() == juce::String::fromUTF8 ("No OS \xc2\xb7 16 bit"));
+    host.set (ids::truePeakId, 1);
+    host.set (ids::ditherId, 0);
+    host.set (ids::dcFilterId, 1);
     host.set (ids::oversamplingId, static_cast<float> (limiter1::Oversampling::x8));
     host.settleUntil ([&] { return readout.getButtonText().contains ("8x"); });
     CHECK (readout.getButtonText() == juce::String::fromUTF8 ("TP \xc2\xb7 8x \xc2\xb7 DC"));
 }
 
-TEST_CASE ("The Quality readout opens the Quality popover: True Peak, Oversampling, Dither and DC Filter, top to bottom, each writing its host parameter as one undo step")
+TEST_CASE ("The Quality readout opens the Quality popover: True Peak, DC Filter, Oversampling and Dither in Tab order, each writing its host parameter as one undo step")
 {
     Editor host;
     auto& footer = footerOf (host);
@@ -438,8 +440,8 @@ TEST_CASE ("The Quality readout opens the Quality popover: True Peak, Oversampli
     REQUIRE (popover.isOpen());
     CHECK (footer.qualityReadout().isOpen());
     writeShot (host, "quality");
-    const std::vector<juce::Component*> rows { &popover.truePeakButton(), &popover.oversamplingSelector(), &popover.ditherSelector(),
-                                               &popover.dcFilterButton() };
+    const std::vector<juce::Component*> rows { &popover.truePeakButton(), &popover.dcFilterButton(),
+                                               &popover.oversamplingSelector(), &popover.ditherSelector() };
     for (size_t i = 0; i < rows.size(); ++i)
     {
         CAPTURE (i);
@@ -447,7 +449,10 @@ TEST_CASE ("The Quality readout opens the Quality popover: True Peak, Oversampli
         CHECK (popover.getCardBounds().contains (rows[i]->getBounds()));
         if (i + 1 < rows.size())
         {
-            CHECK (rows[i]->getBottom() <= rows[i + 1]->getY());
+            if (i == 0)
+                CHECK (rows[i]->getRight() < rows[i + 1]->getX());
+            else
+                CHECK (rows[i]->getBottom() <= rows[i + 1]->getY());
             CHECK (rows[i]->getExplicitFocusOrder() < rows[i + 1]->getExplicitFocusOrder());
         }
     }
@@ -456,6 +461,7 @@ TEST_CASE ("The Quality readout opens the Quality popover: True Peak, Oversampli
     CHECK (popover.oversamplingSelector().getLabel() == "Oversampling");
     CHECK (popover.oversamplingSelector().chip().getButtonText() == "4x");
     CHECK (popover.ditherSelector().getLabel() == "Dither");
+    CHECK (popover.ditherSelector().chip().getX() == popover.oversamplingSelector().chip().getX());
     CHECK (popover.ditherSelector().chip().getButtonText() == "Off");
     CHECK (popover.dcFilterButton().getTitle() == "DC Filter");
     CHECK (popover.dcFilterButton().getToggleState());
@@ -472,6 +478,28 @@ TEST_CASE ("The Quality readout opens the Quality popover: True Peak, Oversampli
     host.set (ids::truePeakId, 1.0f);
     host.settleUntil ([&] { return popover.truePeakButton().getToggleState(); });
     CHECK (popover.truePeakButton().getToggleState());
+}
+
+TEST_CASE ("Quality shows the selected limiter latency and updates through zero latency")
+{
+    Editor host;
+    auto& footer = footerOf (host);
+    auto& card = footer.qualityPopover();
+    const double rate = GENERATE (44100.0, 48000.0, 192000.0);
+    host.processor.setRateAndBufferSizeDetails (rate, 512);
+    host.processor.prepareToPlay (rate, 512);
+    click (footer.qualityReadout());
+    host.settleAnimations();
+    REQUIRE (card.isOpen());
+    const auto samples = limiter1::Engine::latencySamplesFor (host.processor.heldSettings(), host.processor.getSampleRate());
+    CHECK (card.latencyText().contains (juce::String (samples) + " samples"));
+    host.set (ids::truePeakId, 0);
+    host.set (ids::oversamplingId, 0);
+    host.set (ids::lookaheadId, 0);
+    CHECK (host.settleUntil ([&] { return card.latencyText() == "0 ms  (0 samples)"; }));
+    host.set (ids::lookaheadId, 5);
+    const int ahead = limiter1::Engine::latencySamplesFor (host.processor.heldSettings(), rate);
+    CHECK (host.settleUntil ([&] { return card.latencyText().contains (juce::String (ahead) + " samples"); }));
 }
 
 TEST_CASE ("Quality survives session restore and editor teardown with the popover open")
@@ -788,29 +816,37 @@ void checkStrip (limiter1::Strip& strip)
     CHECK (dials[1].getWidth() > dials[0].getWidth());
     CHECK (dials[1].getWidth() == dials[3].getWidth());
     CHECK (dials[0].getWidth() == dials[4].getWidth());
-    CHECK (strip.timingTab().getBottom() <= dials.front().getY());
-    CHECK (strip.getLocalBounds().contains (strip.timingTab().getBounds()));
+    const auto chevron = strip.timingButton().getBounds().getCentre();
+    CHECK (chevron.getX() < dials.front().getCentreX());
+    CHECK (chevron.getY() < dials.front().getCentreY());
+    CHECK (strip.getComponentAt (chevron) == &strip.timingButton());
+    CHECK (strip.getLocalBounds().contains (strip.timingButton().getBounds()));
     auto& attack = *strip.knob (ids::attackId);
     auto& release = *strip.knob (ids::releaseId);
     auto& automatic = strip.autoReleaseButton();
     CHECK_FALSE (attack.isShowing());
     CHECK_FALSE (release.isShowing());
     CHECK_FALSE (automatic.isShowing());
-    strip.timingTab().setOpen (true);
+    strip.setTimingOpen (true);
     REQUIRE (attack.isShowing());
     REQUIRE (release.isShowing());
     REQUIRE (automatic.isShowing());
-    auto* panel = dynamic_cast<staple::Popover*> (release.getParentComponent());
+    auto* panel = dynamic_cast<staple::SlideOutPanel*> (release.getParentComponent());
     REQUIRE (panel != nullptr);
-    CHECK (panel->getCardBounds().contains (attack.getBounds()));
-    CHECK (panel->getCardBounds().contains (release.getBounds()));
-    CHECK (panel->getCardBounds().contains (automatic.getBounds()));
+    CHECK_FALSE (panel->hasThreshold());
+    CHECK (panel->getParentComponent() == &strip);
+    CHECK (strip.getLocalBounds().contains (panel->getBounds()));
+    CHECK (panel->getRight() < row.front()->getX());
+    CHECK (gain.getBounds().getCentreX() == strip.getWidth() / 2);
+    CHECK (panel->getLocalBounds().contains (attack.getBounds()));
+    CHECK (panel->getLocalBounds().contains (release.getBounds()));
+    CHECK (panel->getLocalBounds().contains (automatic.getBounds()));
     CHECK (attack.getRight() <= release.getX());
     CHECK (automatic.getX() > release.getBounds().getCentreX());
     CHECK (automatic.getBottom() < release.getBounds().getCentreY());
     CHECK (attack.getExplicitFocusOrder() < release.getExplicitFocusOrder());
     CHECK (release.getExplicitFocusOrder() < automatic.getExplicitFocusOrder());
-    strip.timingTab().setOpen (false);
+    strip.setTimingOpen (false);
     CHECK_FALSE (attack.isShowing());
 }
 } // namespace
@@ -844,6 +880,43 @@ TEST_CASE ("The Full view keeps Gain centred between Lookahead, Link, Inflate an
     CHECK (strip.curveRing().getStyle() == staple::ParameterRing::Style::hairline);
 }
 
+TEST_CASE ("Timing drawer can be opened, edited and closed from the keyboard without changing Gain")
+{
+    Editor host;
+    host.settle();
+    auto& strip = bodyOf (host).strip();
+    auto& button = strip.timingButton();
+    auto& attack = strip.knob (ids::attackId)->knob();
+    auto& release = strip.knob (ids::releaseId)->knob();
+    const auto wheel = strip.gain().getBounds();
+    const auto before = host.value (ids::attackId);
+    const auto steps = host.processor.session().editHistory().undoSteps();
+    button.grabKeyboardFocus();
+    REQUIRE (button.hasKeyboardFocus (false));
+    host.press (juce::KeyPress (juce::KeyPress::returnKey));
+    REQUIRE (host.settleUntil ([&] { return strip.timingOpen(); }));
+    host.settleAnimations();
+    CHECK (strip.gain().getBounds() == wheel);
+    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+    host.press (juce::KeyPress (juce::KeyPress::tabKey));
+    REQUIRE (attack.hasKeyboardFocus (false));
+    host.press (juce::KeyPress (juce::KeyPress::upKey));
+    CHECK (host.value (ids::attackId) > before);
+    host.press (juce::KeyPress (juce::KeyPress::tabKey));
+    REQUIRE (release.hasKeyboardFocus (false));
+    host.press (juce::KeyPress (juce::KeyPress::tabKey));
+    REQUIRE (strip.autoReleaseButton().hasKeyboardFocus (false));
+    host.press (juce::KeyPress (juce::KeyPress::escapeKey));
+    host.settleAnimations();
+    CHECK (button.hasKeyboardFocus (false));
+    CHECK_FALSE (strip.timingOpen());
+    CHECK_FALSE (attack.isShowing());
+    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
+    host.processor.session().editHistory().undo();
+    host.settle();
+    CHECK (juce::approximatelyEqual (host.value (ids::attackId), before));
+}
+
 TEST_CASE ("Compact places the shared Gain beside the display and preserves all three peak holds")
 {
     Editor host;
@@ -860,7 +933,7 @@ TEST_CASE ("Compact places the shared Gain beside the display and preserves all 
     REQUIRE (host.settleUntil ([&] { return gr.heldDb() > 0.5 && out.heldDb() > -12.0; }));
     const auto drive = in.heldDb(), reduction = gr.heldDb(), peak = out.heldDb();
     const auto steps = host.processor.session().editHistory().undoSteps();
-    strip.timingTab().setOpen (true);
+    strip.setTimingOpen (true);
     REQUIRE (strip.knob (ids::attackId)->isShowing());
     host.processor.session().setView (plugkit::ui::Session::View::compact);
     REQUIRE (host.settleUntil ([&] { return body.isCompact(); }));
@@ -874,8 +947,8 @@ TEST_CASE ("Compact places the shared Gain beside the display and preserves all 
     CHECK (host.findAll<plugkit::ui::LoudnessPanel>().size() == 1);
     CHECK (strip.gain().isShowing());
     CHECK (strip.getLocalBounds().contains (strip.gain().getBounds()));
-    CHECK_FALSE (strip.timingTab().isOpen());
-    CHECK_FALSE (strip.timingTab().isShowing());
+    CHECK_FALSE (strip.timingOpen());
+    CHECK_FALSE (strip.timingButton().isShowing());
     CHECK_FALSE (strip.releaseLinkRing().isShowing());
     CHECK_FALSE (strip.curveRing().isShowing());
     for (auto id : { ids::lookaheadId, ids::transientLinkId, ids::inflateEffectId, ids::clipId, ids::attackId, ids::releaseId })
@@ -910,7 +983,7 @@ TEST_CASE ("Compact places the shared Gain beside the display and preserves all 
     CHECK (out.heldDb() < peak);
     CHECK (juce::exactlyEqual (gr.heldDb(), reduction));
     CHECK (strip.knob (ids::clipId)->isShowing());
-    CHECK_FALSE (strip.timingTab().isOpen());
+    CHECK_FALSE (strip.timingOpen());
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
 }
 
@@ -1076,7 +1149,7 @@ TEST_CASE ("Tab follows the wheel, display and meters in their Full and Compact 
         CAPTURE (i, tab[i]->getTitle());
         CHECK (order (*tab[i]) < order (*tab[i + 1]));
     }
-    const std::vector<juce::Component*> expected { &strip.timingTab(), &strip.knob (ids::lookaheadId)->knob(),
+    const std::vector<juce::Component*> expected { &strip.timingButton(), &strip.knob (ids::lookaheadId)->knob(),
                                                   &strip.knob (ids::transientLinkId)->knob(), &strip.releaseLinkRing(), &strip.gain().knob(),
                                                   &strip.knob (ids::inflateEffectId)->knob(), &strip.curveRing(), &strip.knob (ids::clipId)->knob() };
     CHECK (tab == expected);
@@ -1120,6 +1193,9 @@ TEST_CASE ("Snapshots: the Full view at its default size, its narrowest and the 
         editorOf (host).setSize (window.minimum.x, window.minimum.y);
         playBeat (host, 1.04);
         writeShot (host, "full-narrow");
+        body.strip().setTimingOpen (true);
+        writeShot (host, "timing-narrow");
+        body.strip().setTimingOpen (false);
         editorOf (host).setSize (1200, 812);
         playBeat (host, 1.04);
         writeShot (host, "full-1200");

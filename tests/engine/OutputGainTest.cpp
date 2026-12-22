@@ -124,3 +124,58 @@ TEST_CASE ("Phase Invert flips the output, and Output Pan in L/R turns the far s
     CHECK (left.back() == -0.25f);
     CHECK (right.back() == 0.0f);
 }
+
+TEST_CASE ("Mix blends before the final catch and Auto Gain compensates drive independently of Unity")
+{
+    auto settings = plain();
+    settings.inputGainDb = -6.020599913279624;
+    settings.gainDb = 6.020599913279624;
+    settings.inputPan = -1.0;
+    const auto played = [&] {
+        limiter1::Engine engine;
+        engine.setSettings (settings);
+        engine.prepare (48000.0, 512, 2);
+        return playQuarters (engine, 20);
+    };
+    for (double mix : { 0.0, 0.5, 1.0 })
+    {
+        settings.mix = mix;
+        settings.autoGain = false;
+        CHECK_THAT (played(), WithinAbs (0.125 * (1.0 + mix), 1.0e-6));
+        settings.autoGain = true;
+        CHECK_THAT (played(), WithinAbs (0.125, 1.0e-6));
+    }
+    settings.mix = 0.0;
+    settings.inputGainDb = 12.0;
+    settings.ceilingDb = -6.0;
+    CHECK (played() <= 0.502f);
+    settings.globalBypass = true;
+    CHECK_THAT (played(), WithinAbs (0.25, 1.0e-6));
+}
+
+TEST_CASE ("Parallel dry stays aligned through lookahead, oversampling and the true peak catch")
+{
+    for (double mix : { 0.0, 0.5, 1.0 })
+    {
+        limiter1::Settings settings;
+        settings.mix = mix;
+        settings.dcFilter = false;
+        settings.lookaheadMs = 3.0;
+        settings.truePeak = true;
+        settings.oversampling = limiter1::Oversampling::x4;
+        settings.inputPan = 1.0;
+        limiter1::Engine engine;
+        engine.setSettings (settings);
+        engine.prepare (48000.0, 512, 2);
+        std::vector<float> left (512), right (512);
+        left[0] = right[0] = 0.125f;
+        float* channels[] { left.data(), right.data() };
+        engine.process (channels, 2, 512);
+        const auto latency = static_cast<std::size_t> (limiter1::Engine::latencySamplesFor (settings, 48000.0));
+        REQUIRE (latency < right.size());
+        CHECK_THAT (right[latency], WithinAbs (0.125, 1.0e-6));
+        right[latency] = 0.0f;
+        CHECK (std::all_of (left.begin(), left.end(), [] (float x) { return std::abs (x) < 1.0e-6f; }));
+        CHECK (std::all_of (right.begin(), right.end(), [] (float x) { return std::abs (x) < 1.0e-6f; }));
+    }
+}

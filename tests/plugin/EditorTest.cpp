@@ -61,10 +61,10 @@ TEST_CASE ("The Output readout opens eq1's output popover, over the Output secti
     auto& output = editor.footer().outputReadout();
     auto& popover = editor.footer().outputPopover();
     CHECK_FALSE (popover.isOpen());
-    CHECK_FALSE (popover.hasMeterToggle());
+    CHECK (popover.hasAutoGainToggle());
     output.onClick();
     REQUIRE (popover.isOpen());
-    for (const auto* title : { "Output Gain", "Output Pan" })
+    for (const auto* title : { "Output Gain", "Output Pan", "Mix", "Pan Mode", "Phase Invert", "Auto Gain" })
     {
         CAPTURE (title);
         CHECK (harness::findChild<juce::Component> (popover, [title] (juce::Component& c) { return c.getTitle() == title; }) != nullptr);

@@ -1,14 +1,17 @@
 #pragma once
 
+#include <plugkit/InputStage.h>
+
 // limiter1's DSP Engine: plain C++, with no JUCE (tests/engine/NoJuce.cmake checks it). The Plugin Shell (plugin/) owns
 // one, and feeds it its Settings and its audio on the audio thread, and tells the host its tail and its latency.
 //
 // A mastering limiter built from plugkit's pieces (the spec's Signal flow), in this order:
+// - Input trim and balance feed both the dry reference and the DC filter.
 // - DC filter: plugkit's DcBlocker at 10 Hz, its on/off a crossfade (plugkit's Crossfade), so a switch never clicks.
-// - The limiter: plugkit's TwoStageLimiter, which holds Gain, Inflate, Clip, the two stages, the Output section, the
+// - The limiter: plugkit's TwoStageLimiter, which holds Gain, Inflate, Clip, both limiting stages, Auto Gain, Mix, Output, the
 //   true-peak catch, Unity and Delta (plugkit/TwoStageLimiter.h). The Output section is plugkit's OutputStage, eq1's:
 //   Output Gain, Output Pan in its Pan Mode and Phase Invert, played just before the catch, so the Ceiling is the last
-//   word: Output Gain cuts turn the output down, boosts are caught at the Ceiling. No Auto Gain: Unity does that job.
+//   word: Output Gain cuts turn the output down, boosts are caught at the Ceiling.
 // - Dither: plugkit's Dither, the last stage that changes a sample; Off passes every sample bit for bit.
 // - Global Bypass: a crossfade to the input as it arrived, delayed by the latency, so the switch lines up.
 //
@@ -105,6 +108,7 @@ private:
     int runPosition = 0;
 
     plugkit::DcBlocker dcBlocker;
+    plugkit::InputStage inputStage;
     plugkit::Smoother dcShare; // 0 plays the input as it is, 1 through the DC filter
     plugkit::dynamics::TwoStageLimiter limiter;
     plugkit::Dither dither;
@@ -114,7 +118,7 @@ private:
     plugkit::DelayLine inputDelay; // the limiter's input, delayed by the latency, for the level history
 
     // A piece's buffers: the input kept for Global Bypass, and the limiter's input, delayed.
-    std::array<std::array<float, plugkit::runSamples>, maxChannels> reference {}, limiterInput {};
+    std::array<std::array<float, plugkit::runSamples>, maxChannels> reference {}, dry {}, limiterInput {};
 
     // The run in progress: its peaks, as linear amplitudes.
     std::array<float, maxChannels> runInputPeak {}, runOutputPeak {};

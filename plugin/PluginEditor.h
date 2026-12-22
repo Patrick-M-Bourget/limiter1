@@ -17,10 +17,7 @@
 namespace limiter1
 {
 
-// The footer keeps the product wording for oversampling Off ("No OS").
-juce::String qualityText (const Settings& settings);
-
-// Both views keep Unity and Delta in the footer. Full also shows Scroll and the OUT meter range.
+// Both views keep Unity, Delta, Scroll and the OUT meter range in the footer.
 // Quality opens the processing settings. Output opens the shared gain, pan and polarity controls.
 class Footer final : public plugkit::ui::PluginFooter
 {
@@ -37,7 +34,6 @@ public:
 private:
     bool tickItems (const Reading& reading) override;
 
-    PluginProcessor& processor;
     plugkit::ui::FooterSelector style;
     plugkit::ui::FooterReadout quality { "Quality", "Quality", "True Peak, Oversampling, Dither and DC Filter. Click to change them." };
     plugkit::ui::QualityPopover qualityCard;

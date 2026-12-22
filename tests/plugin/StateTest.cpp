@@ -188,7 +188,7 @@ TEST_CASE ("A state of another plugin's type changes nothing")
     CHECK (value (processor, limiter1::parameters::outputGainId) == before);
 }
 
-TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain at 0 dB")
+TEST_CASE ("Every Factory Preset is bundled, and Default preserves Output Gain")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
@@ -201,7 +201,7 @@ TEST_CASE ("Every Factory Preset is bundled, and Default loads with Output Gain 
     const auto found = std::find_if (factory.begin(), factory.end(), [] (const auto& preset) { return preset.name == "Default"; });
     REQUIRE (found != factory.end());
     REQUIRE (session.loadPreset (found->preset, found->name));
-    CHECK (value (processor, limiter1::parameters::outputGainId) == 0.0f);
+    CHECK (value (processor, limiter1::parameters::outputGainId) == Catch::Approx (-6.0f).margin (1.0e-4));
     CHECK (session.loadedPresetName() == "Default");
 }
 
@@ -281,6 +281,13 @@ TEST_CASE ("Programme measurement holds through monitoring and bypass and Match 
     const auto measured = processor.readLoudness();
     const auto maximum = processor.loudestShortTermLufs();
     REQUIRE (processor.matchPlan().state == State::ready);
+    set (processor, limiter1::parameters::autoGainId, 1.0f);
+    CHECK (processor.matchPlan().state == State::compensated);
+    set (processor, limiter1::parameters::autoGainId, 0.0f);
+    set (processor, limiter1::parameters::mixId, 50.0f);
+    CHECK (processor.matchPlan().state == State::parallel);
+    set (processor, limiter1::parameters::mixId, 100.0f);
+    CHECK (processor.matchPlan().state == State::ready);
     for (int mode : { 0, 1, 2, 3 })
     {
         processor.setUnity (mode == 0 || mode == 2);

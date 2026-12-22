@@ -2,15 +2,15 @@
 
 The suite's limiter (VST3, AU, AAX, CLAP and Standalone), built on [plugkit](https://github.com/Patrick-M-Bourget/plugkit), pinned at `PLUGKIT_TAG` in `plugkit.conf`. It started from plugkit's new-plugin template at v0.16.0. Its spec is the "limiter1 spec" Claude Doc (rev 2).
 
-Full opens at 1100 × 700. The Level view pairs measured gain reduction with output history. Drag the Ceiling line or edit the value above the graph. VU replaces the history with average output needles and a calibration menu. DRIVE, GR, OUT and programme readings stay visible. Choose Loudness beside Level and VU to measure programme time, range and maximum true peak, set Target and preview the Gain proposed by Match. Scroll controls the history speed. OUT changes the meter range.
+Full opens at 1100 × 700. The Level view pairs measured gain reduction with output history. Drag the Ceiling line in Level. In any view, drag the value vertically or click to type. VU replaces the history with average output needles and a calibration menu. DRIVE, GR, OUT and programme readings stay visible. Choose Loudness beside Level and VU to measure programme time, range and maximum true peak, set Target and preview the Gain proposed by Match. Scroll controls the history speed. OUT changes the meter range.
 
-Full centres Gain between Lookahead, Link, Inflate and Clip. Timing above Lookahead opens Attack, Release and Auto Release. The footer view icon switches to Compact at 960 × 520. Gain moves beside DRIVE and the other four knobs hide. Active Inflate and Clip values appear below Gain. Both layouts share the same Level, VU and Loudness display, Ceiling control and vertical meters. The session recalls the layout, display and VU calibration.
+Full centres Gain between Lookahead, Link, Inflate and Clip. Use the double chevron at the upper left of Lookahead to slide Attack, Release and Auto Release into the row. The drawer stays open while you adjust Gain and closes on switching to Compact. The footer view icon switches to Compact at 960 × 520. Gain moves beside DRIVE and the other four knobs hide. Active Inflate and Clip values appear below Gain. Both layouts share the same Level, VU and Loudness display, Ceiling control and vertical meters. The session recalls the layout, display and VU calibration.
 
-Style, Quality, Unity, Delta and Output live in the footer. Global Bypass is at the right of the header.
+Style, Quality, Unity, Delta and Output live in the footer. The Quality popover shows latency in milliseconds and samples. Loudness explains which monitoring controls to turn off before using Match. Global Bypass is at the right of the header.
 
 ## Layout
 
-- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it): the DC filter, plugkit's two-stage limiter with Inflate, Curve and Clip, plugkit's Output section (Output Gain, Output Pan, Pan Mode and Phase Invert, as eq1's, without Auto Gain, since Unity does that job), played inside the limiter just before its catch so nothing passes the Ceiling, Dither and Global Bypass. It reports its latency (Lookahead, Oversampling and True Peak) and the level records the editor reads.
+- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it): Input trim and pan, the DC filter, plugkit's two-stage limiter with Inflate, Curve and Clip, Auto Gain, aligned Mix and the shared Output section, played inside the limiter just before its catch so nothing passes the Ceiling, Dither and Global Bypass. It reports its latency (Lookahead, Oversampling and True Peak) and the level records the editor reads.
 - `plugin/` hosts the processor, parameters and session. `Body.cpp` connects the shared PlugKit display, meters and controls. `PluginEditor.cpp` wires the header and footer.
 - `presets/factory/`: the eleven Factory Presets, in five groups, bundled into the plugin.
 - `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU.
@@ -34,7 +34,7 @@ The first build fetches JUCE and plugkit into `.deps/`. From then on the git hoo
 
 ### Snapshots
 
-`"$PLUGKIT/scripts/check.sh" screens`, or `LIMITER1_SCREENS=<dir> ./build/tests/limiter1_plugin_tests "Snapshots*"`, writes the editor at its default size, limiting a beat, including `full.png`, `full-narrow.png`, `full-1200.png`, `full-loudness.png`, `full-delta.png`, `compact.png`, `compact-vu.png` and `compact-loudness.png`. The native PlugKit Gallery also captures VU and Timing.
+`"$PLUGKIT/scripts/check.sh" screens`, or `LIMITER1_SCREENS=<dir> ./build/tests/limiter1_plugin_tests "Snapshots*"`, writes the editor at its default size, limiting a beat, including `full.png`, `full-narrow.png`, `timing-narrow.png`, `full-1200.png`, `full-loudness.png`, `full-delta.png`, `compact.png`, `compact-vu.png` and `compact-loudness.png`. The native PlugKit Gallery also captures VU, Timing, Quality and combined monitoring holds.
 
 ## Before the first release
 

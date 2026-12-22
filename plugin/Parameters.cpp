@@ -115,12 +115,19 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     });
     plugkit::ui::addOutputParameters (layout, plugkit::ui::OutputParameterIds::withoutAutoGain());
     table::addTo (layout, { Bool { globalBypassId, "Global Bypass", false } });
+    // Append new automation IDs without reordering existing AU parameters.
+    plugkit::ui::addInputParameters (layout, 2);
+    plugkit::ui::addMixParameter (layout, 2);
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { autoGainId, 2 }, "Auto Gain", false));
     return layout;
 }
 
-SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters) : output (parameters, plugkit::ui::OutputParameterIds::withoutAutoGain())
+SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters) : output (parameters, {})
 {
     const auto raw = [&parameters] (const char* id) { return parameters.getRawParameterValue (id); };
+    inputGain = raw (inputGainId);
+    inputPan = raw (inputPanId);
+    mix = raw (mixId);
     gain = raw (gainId);
     ceiling = raw (ceilingId);
     style = raw (styleId);
@@ -165,7 +172,11 @@ Settings SettingsReader::read() const
              .output = output.read(),
              .globalBypass = table::isOn (globalBypass),
              .unity = unity.load(),
-             .delta = delta.load() };
+             .delta = delta.load(),
+             .inputGainDb = table::plainOf (inputGain),
+             .inputPan = table::plainOf (inputPan) / 100.0,
+             .mix = table::plainOf (mix) / 100.0,
+             .autoGain = output.autoGain() };
 }
 
 } // namespace limiter1::parameters

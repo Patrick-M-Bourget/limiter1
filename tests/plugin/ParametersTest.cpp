@@ -47,6 +47,9 @@ TEST_CASE ("Every control the spec lists is a host parameter, with the spec's ra
                                                    Expected { ids::inflateEffectId, 0.0f, 100.0f, 0.0f },
                                                    Expected { ids::inflateCurveId, -50.0f, 50.0f, 0.0f },
                                                    Expected { ids::clipId, 0.0f, 6.0f, 0.0f },
+                                                   Expected { ids::inputGainId, -24.0f, 24.0f, 0.0f },
+                                                   Expected { ids::inputPanId, -100.0f, 100.0f, 0.0f },
+                                                   Expected { ids::mixId, 0.0f, 100.0f, 100.0f },
                                                    Expected { ids::outputGainId, -80.0f, 36.0f, 0.0f },
                                                    Expected { ids::outputPanId, -100.0f, 100.0f, 0.0f } })
     {
@@ -65,8 +68,7 @@ TEST_CASE ("Every control the spec lists is a host parameter, with the spec's ra
         CAPTURE (id);
         CHECK (all.count (id) == 1);
     }
-    // No Auto Gain: Unity does that job.
-    CHECK (all.count ("auto_gain") == 0);
+    CHECK (all.count (ids::autoGainId) == 1);
     const auto settings = processor.heldSettings();
     CHECK (settings.style == limiter1::Style::transparent);
     CHECK (settings.target == limiter1::Target::streaming);

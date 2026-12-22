@@ -15,12 +15,10 @@ namespace limiter1
 
 namespace
 {
-// eq1's output popover, with no Output Meter toggle (limiter1's meters always show) and no Auto Gain (Unity, on the
-// graph, does that job).
 plugkit::ui::OutputPopover::Options outputPopoverOptions()
 {
     plugkit::ui::OutputPopover::Options options;
-    options.ids = plugkit::ui::OutputParameterIds::withoutAutoGain();
+    options.autoGainTooltip = "Compensate for the Gain wheel on the processed path before Mix and the final peak catch.";
     return options;
 }
 
@@ -30,34 +28,15 @@ plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 }
 } // namespace
 
-juce::String qualityText (const Settings& settings)
-{
-    juce::StringArray parts;
-    if (settings.truePeak)
-        parts.add ("TP");
-    switch (settings.oversampling)
-    {
-        case Oversampling::x1: parts.add ("No OS"); break;
-        case Oversampling::x2: parts.add ("2x"); break;
-        case Oversampling::x4: parts.add ("4x"); break;
-        case Oversampling::x8: parts.add ("8x"); break;
-    }
-    if (settings.dither != DitherDepth::off)
-        parts.add (settings.dither == DitherDepth::bits16 ? "16 bit" : "24 bit");
-    if (settings.dcFilter)
-        parts.add ("DC");
-    return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
-}
-
-// The Quality summary ("TP · 4x · DC") beside Global Bypass, as on the Full A artboard.
-Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)), processor (p),
+Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)),
       style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
              plugkit::ui::FooterSelector::presetChoice ({ .choose = [&p] (int i) { p.chooseStyle (static_cast<Style> (i)); } })),
       qualityCard ({ *p.parameterState().getParameter (parameters::truePeakId),
                      *p.parameterState().getParameter (parameters::oversamplingId),
                      *p.parameterState().getParameter (parameters::ditherId),
                      *p.parameterState().getParameter (parameters::noiseShapingId),
-                     *p.parameterState().getParameter (parameters::dcFilterId) },
+                     *p.parameterState().getParameter (parameters::dcFilterId),
+                     p.parameterState().getParameter (parameters::lookaheadId), [&p] { return p.getSampleRate(); } },
                    p.session().editHistory())
 {
     qualityCard.attachTo (quality, *this);
@@ -82,7 +61,7 @@ std::vector<juce::Component*> Footer::items()
 bool Footer::tickItems (const Reading& reading)
 {
     bool changed = false;
-    if (const auto text = qualityText (processor.heldSettings()); quality.getButtonText() != text)
+    if (const auto text = qualityCard.summary(); quality.getButtonText() != text)
     {
         quality.setButtonText (text);
         changed = true;

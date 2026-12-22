@@ -268,9 +268,12 @@ double PluginProcessor::loudnessTargetLufs() const
 plugkit::ui::MatchPlan PluginProcessor::matchPlan() const
 {
     if (measuringMonitor()) return { plugkit::ui::MatchPlan::State::monitoring };
+    const auto settings = heldSettings();
+    if (settings.autoGain) return { plugkit::ui::MatchPlan::State::compensated };
+    if (settings.mix < 1.0) return { plugkit::ui::MatchPlan::State::parallel };
     const double loudest = loudestShortTermLufs();
     const auto& range = parameterRanges::gain;
-    return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, heldSettings().gainDb, range.low, range.high);
+    return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, settings.gainDb, range.low, range.high);
 }
 
 void PluginProcessor::match()

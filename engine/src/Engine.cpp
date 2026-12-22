@@ -39,6 +39,7 @@ void Engine::prepare (double newSampleRate, int maximumBlockSize, int numChannel
     for (auto* smoother : { &dcShare, &bypassShare })
         smoother->configure (glide, 1.0e-6);
 
+    inputStage.prepare (sampleRate, channels);
     dcBlocker.prepare (channels, sampleRate, dcFilterHz);
     limiter.prepare (sampleRate, channels, std::max (maximumBlockSize, plugkit::runSamples), current.limiter());
     dither.prepare (sampleRate, channels);
@@ -68,6 +69,7 @@ void Engine::apply (bool snap)
 {
     using plugkit::dynamics::glideTo;
     glideTo (dcShare, current.dcFilter ? 1.0 : 0.0, snap);
+    inputStage.setSettings ({ current.inputGainDb, current.inputPan }, snap);
     limiter.set (current.limiter(), snap);
     limiter.setOutput (current.output, 0.0, snap);
     dither.set (current.dither, current.noiseShaping);
@@ -114,6 +116,11 @@ void Engine::processPiece (AudioBlock piece)
         std::copy (piece.channels[ch], piece.channels[ch] + n, referenceBlock.channels[ch]);
     bypassDelay.process ({ referenceBlock.channels, referenceBlock.numChannels, n }, referenceBlock, limiter.latencySamples());
 
+    inputStage.process (piece);
+    std::array<const float*, maxChannels> dryPointers { dry[0].data(), dry[1].data() };
+    for (int ch = 0; ch < piece.numChannels; ++ch)
+        std::copy_n (piece.channels[ch], n, dry[static_cast<std::size_t> (ch)].data());
+
     // The DC filter, crossfading in and out: it runs whether on or off, so it is settled when it comes in.
     for (int i = 0; i < n; ++i)
     {
@@ -138,7 +145,7 @@ void Engine::processPiece (AudioBlock piece)
             peak = std::max (peak, std::abs (inputBlock.channels[ch][i]) * gain);
     }
 
-    limiter.process (piece);
+    limiter.process (piece, dryPointers.data());
 
     for (int ch = 0; ch < piece.numChannels; ++ch)
     {

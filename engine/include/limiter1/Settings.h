@@ -95,13 +95,17 @@ struct Settings
     bool dcFilter = true;
     // The Output section, plugkit's and eq1's (plugkit's OutputStage): Output Gain (-infinity to +36 dB), Output Pan,
     // Pan Mode and Phase Invert. It plays inside the limiter, just before the catch, so nothing passes the Ceiling:
-    // a cut turns the output down, a boost is caught at the Ceiling. No Auto Gain: Unity does that job.
+    // a cut turns the output down, a boost is caught at the Ceiling.
     plugkit::OutputSettings output;
     // Global Bypass, or the host's bypass: the input plays as it is, delayed by the latency so switching lines up.
     bool globalBypass = false;
     // The graph's pills, held by no host parameter and never saved.
     bool unity = false;
     bool delta = false;
+    double inputGainDb = 0.0;
+    double inputPan = 0.0;
+    double mix = 1.0;
+    bool autoGain = false;
 
     // The limiter's own settings.
     plugkit::dynamics::TwoStageSettings limiter() const
@@ -121,7 +125,9 @@ struct Settings
                  .inflateCurve = inflateCurve / 50.0,
                  .clipDb = clipDb,
                  .unity = unity,
-                 .delta = delta };
+                 .delta = delta,
+                 .mix = mix,
+                 .autoGain = autoGain };
     }
 
 #if defined(__GNUC__)
