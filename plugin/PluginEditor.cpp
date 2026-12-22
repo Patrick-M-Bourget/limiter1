@@ -24,7 +24,9 @@ plugkit::ui::OutputPopover::Options outputPopoverOptions()
 
 plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 {
-    return plugkit::ui::PluginFooter::Config::standardOutput (p.parameterState(), parameters::globalBypassId, outputPopoverOptions());
+    const auto* drive = p.parameterState().getRawParameterValue (parameters::gainId);
+    return plugkit::ui::PluginFooter::Config::standardOutput (p.parameterState(), parameters::globalBypassId, outputPopoverOptions(),
+                                                              [drive] { return -drive->load(); });
 }
 } // namespace
 
