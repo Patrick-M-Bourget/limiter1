@@ -35,13 +35,16 @@ inline constexpr const char* clipId = "clip";
 inline constexpr const char* ditherId = "dither";
 inline constexpr const char* noiseShapingId = "noise_shaping";
 inline constexpr const char* dcFilterId = "dc_filter";
-// The Output section's, plugkit's and eq1's (plugkit/ui/OutputParameters.h), without Auto Gain: Output Gain, Output Pan,
-// Pan Mode and Phase Invert.
+// Existing output IDs keep their order. Input, Mix and Auto Gain are appended for host compatibility.
 inline constexpr const char* outputGainId = "output_gain";
 inline constexpr const char* outputPanId = "output_pan";
 inline constexpr const char* panModeId = "pan_mode";
 inline constexpr const char* phaseInvertId = "phase_invert";
 // plugkit's: in no Preset or A/B side, and toggled by Cmd-B (plugkit/ui/PresetSettings.h).
+inline constexpr const char* inputGainId = "input_gain";
+inline constexpr const char* inputPanId = "input_pan";
+inline constexpr const char* mixId = "mix";
+inline constexpr const char* autoGainId = "auto_gain";
 inline constexpr const char* globalBypassId = "global_bypass";
 
 // The choices' names, in their stored order.
@@ -69,6 +72,7 @@ private:
     std::atomic<float>*gain, *ceiling, *style, *target, *attack, *release, *autoRelease, *transientLink, *releaseLink, *truePeak,
         *oversampling, *lookahead, *inflateEffect, *inflateCurve, *clip, *dither, *noiseShaping, *dcFilter, *globalBypass;
     plugkit::ui::OutputParameterReader output;
+    std::atomic<float>*inputGain, *inputPan, *mix;
     std::atomic<bool> unity { false }, delta { false };
 };
 

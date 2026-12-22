@@ -132,7 +132,7 @@ TEST_CASE ("Default and eleven Factory Presets in five groups by use are bundled
     CHECK (folders == expected);
 }
 
-TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the rest to their defaults")
+TEST_CASE ("Factory presets preserve utility trims, load stored settings and reset other processing parameters")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
@@ -145,6 +145,9 @@ TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the 
         const auto held = settingsOf (preset.preset);
         CHECK (held.count (ids::globalBypassId) == 0);
         moveEverything (processor);
+        std::map<juce::String, float> trims;
+        for (const auto* id : { ids::inputGainId, ids::inputPanId, ids::outputGainId, ids::outputPanId, ids::phaseInvertId, ids::panModeId })
+            trims[id] = plainValue (*processor.parameterState().getParameter (id));
         REQUIRE (session.loadPreset (preset.preset, preset.name));
         for (auto* p : processor.getParameters())
         {
@@ -152,6 +155,11 @@ TEST_CASE ("Every Factory Preset loads each parameter it holds exactly, and the 
             if (ranged == nullptr || ranged->getParameterID() == ids::globalBypassId)
                 continue;
             CAPTURE (ranged->getParameterID());
+            if (const auto trim = trims.find (ranged->getParameterID()); trim != trims.end())
+            {
+                CHECK_THAT (plainValue (*ranged), WithinAbs (trim->second, 1.0e-4));
+                continue;
+            }
             const auto it = held.find (ranged->getParameterID());
             CHECK_THAT (plainValue (*ranged), WithinAbs (it != held.end() ? it->second : plainDefault (*ranged), 1.0e-4));
         }
