@@ -307,12 +307,12 @@ TEST_CASE ("Final output metering includes the ceiling catch on dry and parallel
         }
 }
 
-TEST_CASE ("Offline output and sample peak follow Unity and Delta even with the editor closed")
+TEST_CASE ("Live output and sample peak follow Unity and Delta even with the editor closed")
 {
     const juce::ScopedJuceInitialiser_GUI gui;
     host::TemporaryProcessor p;
     constexpr int block = 480;
-    p.setNonRealtime (true);
+    p.setNonRealtime (false);
     set (p, limiter1::parameters::gainId, 12.0f);
     set (p, limiter1::parameters::truePeakId, 0.0f);
     p.prepareToPlay (48000.0, block);
@@ -346,6 +346,82 @@ TEST_CASE ("Offline output and sample peak follow Unity and Delta even with the 
     CHECK (render (true, true) == Catch::Approx (delta * unity / limited).margin (0.03));
     CHECK (render (true, true, true) == Catch::Approx (0.5f).margin (0.001));
     CHECK (render (false, false) == Catch::Approx (limited).margin (0.01));
+}
+
+TEST_CASE ("Offline renders omit Unity and Delta from the first sample and retain live monitoring")
+{
+    const juce::ScopedJuceInitialiser_GUI gui;
+    namespace ids = limiter1::parameters;
+    constexpr int block = 480;
+    host::TemporaryProcessor live, reference;
+    juce::AudioBuffer<float> audio (2, block), master (2, block);
+    juce::MidiBuffer midi;
+    for (auto* processor : { &live, &reference })
+    {
+        set (*processor, ids::gainId, 12.0f);
+        set (*processor, ids::ditherId, 0.0f);
+        processor->prepareToPlay (48000.0, block);
+    }
+    // The reference follows the same transport, audio and edits with both
+    // switches off. Compare every sample, including the first block of a bounce.
+    const auto sameOutput = [&] (bool offline, bool hostBypassed = false) {
+        for (int i = 0; i < block; ++i)
+        {
+            const auto sample = 0.5f * static_cast<float> (std::cos (juce::MathConstants<double>::twoPi * i / 48.0));
+            audio.setSample (0, i, sample);
+            audio.setSample (1, i, sample * 0.6f);
+        }
+        master.makeCopyOf (audio);
+        live.setNonRealtime (offline);
+        reference.setNonRealtime (offline);
+        if (hostBypassed)
+        {
+            live.processBlockBypassed (audio, midi);
+            reference.processBlockBypassed (master, midi);
+        }
+        else
+        {
+            live.processBlock (audio, midi);
+            reference.processBlock (master, midi);
+        }
+        for (int ch = 0; ch < 2; ++ch)
+            if (! std::equal (audio.getReadPointer (ch), audio.getReadPointer (ch) + block, master.getReadPointer (ch)))
+                return false;
+        return true;
+    };
+
+    for (int i = 0; i < 30; ++i) REQUIRE (sameOutput (false));
+    const auto before = live.readLoudness().seconds;
+    REQUIRE (before > 0);
+    for (int mode : { 1, 2, 3 })
+    {
+        CAPTURE (mode);
+        const bool unity = mode != 2, delta = mode != 1;
+        live.setUnity (unity);
+        live.setDelta (delta);
+        for (int i = 0; i < 16; ++i) sameOutput (false);
+        REQUIRE_FALSE (sameOutput (false));
+        CHECK (sameOutput (true));
+        CHECK (sameOutput (true, true));
+        for (auto* processor : { &live, &reference })
+            set (*processor, ids::globalBypassId, 1);
+        CHECK (sameOutput (true));
+        for (auto* processor : { &live, &reference })
+            set (*processor, ids::globalBypassId, 0);
+        for (int i = 0; i < 16; ++i) CHECK (sameOutput (true));
+        CHECK (live.unityOn() == unity);
+        CHECK (live.deltaOn() == delta);
+        CHECK (live.readLoudness().seconds == before);
+        CHECK (live.matchPlan().state == plugkit::ui::MatchPlan::State::monitoring);
+        CHECK_FALSE (sameOutput (false));
+    }
+    // Releasing the controls starts a live fade. No tail of that fade may print.
+    live.setUnity (false);
+    live.setDelta (false);
+    CHECK (sameOutput (true));
+    for (int i = 0; i < 30; ++i) CHECK (sameOutput (true));
+    CHECK (sameOutput (false));
+    CHECK (live.readLoudness().seconds > before);
 }
 
 TEST_CASE ("Programme measurement holds through monitoring and bypass and Match waits for a fresh window after restart")

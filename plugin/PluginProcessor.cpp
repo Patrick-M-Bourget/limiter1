@@ -169,7 +169,9 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     const int samples = main.getNumSamples();
     const bool monitoring = engine.monitoring();
     monitorHold.store (monitoring);
-    engine.process (main.getArrayOfWritePointers(), channels, samples);
+    // A host can start a bounce mid-audition without preparing again. Mask
+    // the final monitor mix immediately, including any residual crossfade.
+    engine.process ({ main.getArrayOfWritePointers(), channels, samples }, ! isNonRealtime());
 
     for (int ch = 0; ch < std::min (channels, static_cast<int> (outputLevels.size())); ++ch)
     {

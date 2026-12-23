@@ -88,7 +88,7 @@ int Engine::latencySamplesFor (const Settings& settings, double sampleRate)
     return plugkit::dynamics::TwoStageLimiter::latencySamples (sampleRate, settings.oversampling, settings.lookaheadMs, settings.truePeak);
 }
 
-void Engine::process (AudioBlock block)
+void Engine::process (AudioBlock block, bool allowMonitoring)
 {
     const plugkit::NoSubnormals noSubnormals;
     // A NaN or infinite input sample plays as silence, before anything reads it: once inside a filter's state or a
@@ -101,12 +101,12 @@ void Engine::process (AudioBlock block)
         std::array<float*, maxChannels> pointers {};
         for (int ch = 0; ch < count; ++ch)
             pointers[static_cast<std::size_t> (ch)] = block.channels[ch] + start;
-        processPiece ({ pointers.data(), count, n });
+        processPiece ({ pointers.data(), count, n }, allowMonitoring);
         start += n;
     }
 }
 
-void Engine::processPiece (AudioBlock piece)
+void Engine::processPiece (AudioBlock piece, bool allowMonitoring)
 {
     const int n = piece.numSamples;
     // The reference Global Bypass plays: the input as it arrived, delayed by the latency.
@@ -145,7 +145,7 @@ void Engine::processPiece (AudioBlock piece)
             peak = std::max (peak, std::abs (inputBlock.channels[ch][i]) * gain);
     }
 
-    limiter.process (piece, dryPointers.data());
+    limiter.process (piece, dryPointers.data(), allowMonitoring);
 
     for (int ch = 0; ch < piece.numChannels; ++ch)
     {

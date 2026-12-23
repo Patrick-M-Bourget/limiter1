@@ -6,7 +6,7 @@ Full opens at 1100 × 700. The Level view pairs measured gain reduction with out
 
 Full centres Gain between Lookahead, Link, Inflate and Clip. Use the double chevron at the upper left of Lookahead to slide Attack, Release and Auto Release into the row. The drawer stays open while you adjust Gain and closes on switching to Compact. The footer view icon switches to Compact at 960 × 520. Gain moves beside DRIVE and the other four knobs hide. Active Inflate and Clip values appear below Gain. Both layouts share the same Level, VU and Loudness display, Ceiling control and vertical meters. The session recalls the layout, display and VU calibration.
 
-Unity and Delta sit beside In, followed by Display for OUT scale and, in Level, history speed. Quality and Style sit beside Out. The Quality popover shows latency in milliseconds and samples. Focus Target in Loudness for the steps to enable Match. Switch off Unity and Delta before exporting. Global Bypass is at the right of the header.
+Unity and Delta sit beside In, followed by Display for OUT scale and, in Level, history speed. Quality and Style sit beside Out. The Quality popover shows latency in milliseconds and samples. Focus Target in Loudness for the steps to enable Match. Unity and Delta are excluded when the host flags an offline render. Turn both off before real-time recording or export if the host does not flag the render. Global Bypass is at the right of the header.
 
 ## Layout
 

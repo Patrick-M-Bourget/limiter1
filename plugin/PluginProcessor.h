@@ -93,8 +93,8 @@ public:
     // every plugkit::ui::LatencyReporter::intervalMs, and a test calls it as the timer would.
     void reportLatency() { latency.report(); }
 
-    // Unity and Delta, the graph's pills: held by no host parameter, so never saved, and off again when a Preset loads
-    // or a session is restored. Any thread.
+    // Unity and Delta are live listening choices. A flagged offline render skips
+    // them. Preset loads and session restores switch them off. Any thread.
     void setUnity (bool on) { reader.setUnity (on); }
     bool unityOn() const { return reader.unityOn(); }
     void setDelta (bool on) { reader.setDelta (on); }

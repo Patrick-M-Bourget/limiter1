@@ -14,6 +14,7 @@ limiter1's own terms. The terms it shares with every plugin on plugkit (Engine, 
 - **Target**: a loudness to aim for (Streaming -14, Apple Music -16, Podcast -16, Broadcast -23, Loud master -9 LUFS) or Off, picked on the Target chip under the Loudness Panel ("-14 (Strm)"). The panel's number and bars take their colour from it.
 - **Match** adjusts Gain once using the difference between Target and the loudest three-second window since Restart. Unity, Delta and bypass hold measurement and disable Match. Match also requires full Mix and Auto Gain off. A Gain change through Match restarts measurement. Resume if paused and play the full programme to verify Integrated.
 - **Auto Gain** offsets the drive on the processed path before Mix. Unity measures loudness for monitoring after the final peak catch.
+- **Unity and Delta** affect live playback, including real-time recording. Host-flagged offline renders omit both from the first sample while preserving the listening choices and measurement hold. Turn both off before real-time export or when unsure how the host renders.
 - **Loudness** shares a display with Level and VU. The session remembers the selected display and the 0 VU reference.
 - **Max true peak** measures the programme since Restart, independently of the resettable OUT reading. Unity, Delta and bypass hold it.
 - **Range** measures loudness variation in LU and stays blank until two windows qualify.

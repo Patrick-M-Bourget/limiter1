@@ -59,14 +59,8 @@ std::vector<juce::Component*> Footer::items()
 
 bool Footer::tickItems (const Reading& reading)
 {
-    bool changed = false;
-    if (const auto text = qualityCard.summary(); quality.getButtonText() != text)
-    {
-        quality.setButtonText (text);
-        changed = true;
-    }
     quality.setNotApplied (reading.notApplied);
-    return changed;
+    return qualityCard.updateReadout (quality);
 }
 
 PluginEditor::PluginEditor (PluginProcessor& p)

@@ -79,7 +79,7 @@ public:
     static int latencySamplesFor (const Settings& settings, double sampleRate);
 
     // Plays block in place, a NaN or infinite input sample as silence. Audio thread; allocates nothing.
-    void process (AudioBlock block);
+    void process (AudioBlock block, bool allowMonitoring = true);
     void process (float* const* audio, int numChannels, int numSamples) { process ({ audio, numChannels, numSamples }); }
 
     // The level history, to one reader thread (the editor's): copies up to maxRecords completed since the last read,
@@ -99,7 +99,7 @@ private:
     // Hands the current settings to every stage, at once with snap.
     void apply (bool snap);
     // A piece of at most a run, from the run grid's runPosition.
-    void processPiece (AudioBlock piece);
+    void processPiece (AudioBlock piece, bool allowMonitoring);
     void endRun();
 
     Settings current;
