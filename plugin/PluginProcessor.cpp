@@ -290,6 +290,8 @@ bool PluginProcessor::match()
 
 void PluginProcessor::chooseStyle (Style style)
 {
+    // A checked menu item must not replace timing the user has since edited.
+    if (heldSettings().style == style) return;
     const auto& own = plugkit::dynamics::settingsOf (style);
     const auto value = [this] (const char* id, double plain) {
         auto* parameter = parameters.getParameter (id);
