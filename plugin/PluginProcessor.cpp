@@ -276,15 +276,16 @@ plugkit::ui::MatchPlan PluginProcessor::matchPlan() const
     return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, settings.gainDb, range.low, range.high);
 }
 
-void PluginProcessor::match()
+bool PluginProcessor::match()
 {
     const auto plan = matchPlan();
-    if (plan.state != plugkit::ui::MatchPlan::State::ready) return;
+    if (plan.state != plugkit::ui::MatchPlan::State::ready) return false;
     auto* gain = parameters.getParameter (parameters::gainId);
     const auto next = gain->convertTo0to1 (static_cast<float> (plan.gainDb));
-    if (juce::exactlyEqual (gain->getValue(), next)) return;
+    if (juce::exactlyEqual (gain->getValue(), next)) return false;
     sessionState.editHistory().setAsOneEdit ({ { gain, next } });
     restartLoudness();
+    return true;
 }
 
 void PluginProcessor::chooseStyle (Style style)

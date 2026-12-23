@@ -61,10 +61,9 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&controls) })
         addAndMakeVisible (*c);
 
-    staple::setHelp (target, "The loudness to aim for", "Target");
     loudness.setTargetChip (&target);
     match.setCompact (std::nullopt);
-    match.onClick = [this] { processor.match(); };
+    match.onClick = [this] { if (processor.match()) loudness.matchApplied(); };
     loudness.setAccessory (&match);
     picture.onViewChanged = [this] (int view) { processor.setMeterView (view); };
     picture.vuMeter().onReferenceChanged = [this] (int index) { processor.setVuReference (index); };
@@ -138,18 +137,7 @@ void Body::tick (double)
 {
     picture.setView (processor.meterView());
     picture.vuMeter().setReferenceIndex (processor.vuReference());
-    if (const auto plan = processor.matchPlan(); shownMatch != plan)
-    {
-        shownMatch = plan;
-        loudness.setMatchPlan (plan);
-        using State = plugkit::ui::MatchPlan::State;
-        const auto help = plugkit::ui::matchHelp (plan);
-        loudness.pauseButton().setEnabled (plan.state != State::monitoring);
-        match.setEnabled (plan.state == State::ready);
-        staple::setHelp (match, help, "Match");
-        // A disabled button is skipped by Tab. Keep its explanation on the adjacent selector.
-        staple::setHelp (target, plan.state == State::ready ? "The loudness to aim for" : "Match unavailable. " + help, "Target");
-    }
+    loudness.setMatchPlan (processor.matchPlan());
     picture.ceilingLine().setTruePeak (processor.heldSettings().truePeak);
     const auto reading = processor.readLoudness();
     picture.vuMeter().setLevels (processor.vuLevels(), processor.getMainBusNumOutputChannels() == 1);
