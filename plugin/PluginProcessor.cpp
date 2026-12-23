@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
-#include <limits>
 #include <map>
 #include <utility>
 #include <vector>
@@ -263,7 +262,7 @@ void PluginProcessor::restartLoudness()
 double PluginProcessor::loudnessTargetLufs() const
 {
     const auto target = heldSettings().target;
-    return target == Target::off ? -std::numeric_limits<double>::infinity() : infoOf (target).lufs;
+    return infoOf (target).lufs;
 }
 
 plugkit::ui::MatchPlan PluginProcessor::matchPlan() const

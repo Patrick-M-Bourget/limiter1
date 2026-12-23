@@ -39,10 +39,6 @@ public:
     plugkit::ui::LoudnessPanel& loudnessMeter() { return loudness; }
     staple::ChoiceChip& targetChip() { return target; }
     staple::PillButton& matchButton() { return match; }
-    // The Target's short name on its chip and the scale chip ("Strm"), and the chip's text ("−14 (Strm)", "Off").
-    static juce::String targetShortName (Target target);
-    static juce::String targetChipText (Target target);
-    static juce::String targetLufsText (Target target);
     Strip& fullStrip() { return controls; }
     Strip& strip() { return controls; }
 

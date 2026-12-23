@@ -4,12 +4,10 @@
 // the audio thread. Plain C++, as the whole Engine is. Each control is the spec's (the limiter1 spec, Controls).
 
 #include "plugkit/Dither.h"
+#include "plugkit/LoudnessTargets.h"
 #include "plugkit/OutputStage.h"
 #include "plugkit/Oversampling.h"
 #include "plugkit/TwoStageLimiter.h"
-
-#include <array>
-#include <cstddef>
 
 namespace limiter1
 {
@@ -39,34 +37,8 @@ using Oversampling = plugkit::Oversampling;
 using DitherDepth = plugkit::Dither::Depth;
 using NoiseShaping = plugkit::Dither::Shaping;
 
-// The loudness Target the Integrated reading is shown against, and Match aims Gain at. In this order, which never
-// changes, so a session stores it. The Engine doesn't read it.
-enum class Target
-{
-    streaming,
-    appleMusic,
-    podcast,
-    broadcast,
-    loudMaster,
-    off,
-};
-
-struct TargetInfo
-{
-    const char* name;
-    double lufs; // unused for Off
-};
-
-inline constexpr std::array<TargetInfo, 6> targets { {
-    { "Streaming", -14.0 },
-    { "Apple Music", -16.0 },
-    { "Podcast", -16.0 },
-    { "Broadcast", -23.0 },
-    { "Loud master", -9.0 },
-    { "Off", 0.0 },
-} };
-
-inline const TargetInfo& infoOf (Target target) { return targets[static_cast<std::size_t> (target)]; }
+using plugkit::loudness::Target;
+using plugkit::loudness::targets;
 
 struct Settings
 {
