@@ -258,6 +258,55 @@ TEST_CASE ("The output snapshot follows the final buffer including true peaks an
     }
 }
 
+TEST_CASE ("Final output metering includes the ceiling catch on dry and parallel paths with positive trim")
+{
+    const juce::ScopedJuceInitialiser_GUI gui;
+    namespace ids = limiter1::parameters;
+    constexpr int block = 480;
+    constexpr float ceiling = -3.0f;
+    juce::AudioBuffer<float> audio (2, block);
+    juce::MidiBuffer midi;
+    limiter1::LevelRecord records[64];
+    for (const bool tp : { false, true })
+        for (const float mix : { 0.f, 35.f, 100.f })
+        {
+            CAPTURE (tp, mix);
+            host::TemporaryProcessor processor;
+            processor.setNonRealtime (true);
+            set (processor, ids::truePeakId, tp ? 1.f : 0.f);
+            set (processor, ids::ceilingId, ceiling);
+            set (processor, ids::mixId, mix);
+            set (processor, ids::outputGainId, 12.f);
+            set (processor, ids::ditherId, 0.f);
+            processor.prepareToPlay (48000.0, block);
+            plugkit::truepeak::Meter reference;
+            reference.prepare (2);
+            // The input is below Ceiling. The extra 12 dB of Out trim
+            // alone pushes even the fully dry path well beyond it.
+            for (int b = 0; b < 60; ++b)
+            {
+                for (int i = 0; i < block; ++i)
+                {
+                    const auto sample = 0.45f * static_cast<float> (std::sin (juce::MathConstants<double>::twoPi * i / 48.0));
+                    audio.setSample (0, i, sample);
+                    audio.setSample (1, i, sample);
+                }
+                processor.processBlock (audio, midi);
+                processor.readLevels (records, 64);
+                reference.process (audio.getArrayOfReadPointers(), 2, block);
+                if (b >= 50)
+                {
+                    const auto measured = tp ? reference.peak() : static_cast<double> (audio.getMagnitude (0, 0, block));
+                    const auto db = juce::Decibels::gainToDecibels (measured);
+                    CHECK (db <= ceiling + 0.1);
+                    CHECK (db > ceiling - 1.0);
+                    CHECK (processor.meterPeakDb (0) == Catch::Approx (db).margin (0.1));
+                }
+                (void) reference.take();
+            }
+        }
+}
+
 TEST_CASE ("Offline output and sample peak follow Unity and Delta even with the editor closed")
 {
     const juce::ScopedJuceInitialiser_GUI gui;
