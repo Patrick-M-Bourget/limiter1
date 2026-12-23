@@ -391,8 +391,9 @@ TEST_CASE ("The bottom bar, left to right: Input, Style, the Quality readout, th
     host.set (ids::globalBypassId, 1.0f);
     host.settleUntil ([&] { return editorOf (host).header().globalBypass().isBypassed() && footer.qualityReadout().getButtonText().contains ("24 bit"); });
     host.settle();
-    const std::vector<juce::Component*> order { &footer.inputReadout(), &footer.styleSelector(), &footer.qualityReadout(), &display.unityButton(),
+    const std::vector<juce::Component*> order { &footer.inputReadout(), &display.unityButton(),
                                                &display.deltaButton(), &display.speedSelector(), &display.rangeSelector(),
+                                               &footer.qualityReadout(), &footer.styleSelector(),
                                                &footer.outputReadout(), &footer.viewSwitch(), &footer.uiScaleMenu() };
     CHECK (footer.items() == order);
     for (size_t i = 0; i < order.size(); ++i)

@@ -43,8 +43,8 @@ Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.ses
 {
     qualityCard.attachTo (quality, *this);
     staple::setHelp (style.chip(), "Choose a limiting response. Each style sets Attack and Release together.", "Style");
-    addLeft (style);
-    addLeft (quality);
+    addRight (quality);
+    addRight (style);
     refresh();
 }
 
