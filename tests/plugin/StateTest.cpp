@@ -258,6 +258,47 @@ TEST_CASE ("The output snapshot follows the final buffer including true peaks an
     }
 }
 
+TEST_CASE ("Offline output and sample peak follow Unity and Delta even with the editor closed")
+{
+    const juce::ScopedJuceInitialiser_GUI gui;
+    host::TemporaryProcessor p;
+    constexpr int block = 480;
+    p.setNonRealtime (true);
+    set (p, limiter1::parameters::gainId, 12.0f);
+    set (p, limiter1::parameters::truePeakId, 0.0f);
+    p.prepareToPlay (48000.0, block);
+    juce::AudioBuffer<float> audio (2, block);
+    juce::MidiBuffer midi;
+    limiter1::LevelRecord records[64];
+    const auto render = [&] (bool unity, bool delta, bool bypass = false) {
+        p.setUnity (unity);
+        p.setDelta (delta);
+        for (int b = 0; b < 100; ++b)
+        {
+            for (int i = 0; i < block; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    audio.setSample (ch, i, 0.5f * static_cast<float> (std::sin (juce::MathConstants<double>::twoPi * i / 48.0)));
+            if (bypass) p.processBlockBypassed (audio, midi);
+            else p.processBlock (audio, midi);
+            p.readLevels (records, 64);
+        }
+        const auto peak = audio.getMagnitude (0, 0, block);
+        if (! bypass)
+            CHECK (p.meterPeakDb (0) == Catch::Approx (juce::Decibels::gainToDecibels (peak)).margin (0.01));
+        return peak;
+    };
+    const auto limited = render (false, false);
+    REQUIRE (limited > 0.65f);
+    const auto unity = render (true, false);
+    CHECK (unity < limited);
+    const auto delta = render (false, true);
+    // Delta follows the boosted reference minus the processed signal.
+    CHECK (delta + limited == Catch::Approx (0.5f * juce::Decibels::decibelsToGain (12.f)).margin (0.04));
+    CHECK (render (true, true) == Catch::Approx (delta * unity / limited).margin (0.03));
+    CHECK (render (true, true, true) == Catch::Approx (0.5f).margin (0.001));
+    CHECK (render (false, false) == Catch::Approx (limited).margin (0.01));
+}
+
 TEST_CASE ("Programme measurement holds through monitoring and bypass and Match waits for a fresh window after restart")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
