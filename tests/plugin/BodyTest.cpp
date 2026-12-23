@@ -433,12 +433,14 @@ TEST_CASE ("The Quality readout reads True Peak, Oversampling and Dither without
     host.set (ids::dcFilterId, 0);
     host.settleUntil ([&] { return readout.getButtonText().contains ("No OS"); });
     CHECK (readout.getButtonText() == juce::String::fromUTF8 ("Sample Peak · No OS · 16 bit"));
+    CHECK (readout.getDescription() == "True Peak off, oversampling off, dither 16 bit");
     host.set (ids::truePeakId, 1);
     host.set (ids::ditherId, 0);
     host.set (ids::dcFilterId, 1);
     host.set (ids::oversamplingId, static_cast<float> (limiter1::Oversampling::x8));
     host.settleUntil ([&] { return readout.getButtonText().contains (juce::String::fromUTF8 ("8×")); });
     CHECK (readout.getButtonText() == juce::String::fromUTF8 ("TP · 8×"));
+    CHECK (readout.getDescription() == "True Peak on, oversampling 8 times, dither off");
 }
 
 TEST_CASE ("The Quality readout opens the Quality popover: True Peak, DC Filter, Oversampling and Dither in Tab order, each writing its host parameter as one undo step")
