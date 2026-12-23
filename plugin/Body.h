@@ -16,8 +16,6 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <optional>
-
 namespace limiter1
 {
 using Display = plugkit::ui::LimiterDisplay;
@@ -64,7 +62,6 @@ private:
     plugkit::ui::PeakMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
     staple::ChoiceChip target;
-    std::optional<plugkit::ui::MatchPlan> shownMatch;
     staple::PillButton match { "Match" };
     Strip::Parameters stripParameters();
     Strip controls;

@@ -105,7 +105,7 @@ public:
     // harder takes back some of what more Gain adds, so a second press after a while lands closer. Does nothing with
     // Target Off or before a Short-term reading. Message thread; one undo step.
     plugkit::ui::MatchPlan matchPlan() const;
-    void match();
+    bool match(); // true only when Gain changed and measurement restarted
     // Picks a Style in the editor: writes the Style with its own Attack and Release (plugkit::dynamics::settingsOf) as
     // one undo step, so the Style's sound is what plays. A host or a Preset writing the Style parameter moves neither,
     // and Attack or Release moved after a pick keeps its value until the next pick. Message thread.

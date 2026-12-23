@@ -809,8 +809,14 @@ TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
     CHECK (body.matchButton().isEnabled());
     CHECK (juce::exactlyEqual (duration, body.loudnessMeter().reading().seconds));
     CHECK (staple::helpTextOf (body.matchButton()).contains ("Loudest short-term"));
+    body.matchButton().grabKeyboardFocus();
+    REQUIRE (host.settleUntil ([&] { return body.matchButton().hasKeyboardFocus (true); }));
     click (body.matchButton());
     CHECK (host.processor.matchPlan().state == plugkit::ui::MatchPlan::State::noReading);
+    CHECK_FALSE (body.matchButton().isEnabled());
+    CHECK (body.loudnessMeter().matchPreview().contains ("full pass"));
+    CHECK (staple::helpTextOf (body.targetChip()).contains ("Integrated"));
+    CHECK (body.targetChip().hasKeyboardFocus (true));
     host.settle();
     CHECK (host.value (ids::gainId) > before);
     CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
