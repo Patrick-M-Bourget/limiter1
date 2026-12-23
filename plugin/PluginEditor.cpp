@@ -42,7 +42,7 @@ Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.ses
                    p.session().editHistory())
 {
     qualityCard.attachTo (quality, *this);
-    staple::setHelp (style.chip(), "Choose a limiting response. Each style sets Attack and Release together.", "Style");
+    staple::setHelp (style.chip(), "Changing Style replaces Attack and Release together. Choosing the current style keeps your timing.", "Style");
     addRight (quality);
     addRight (style);
     refresh();

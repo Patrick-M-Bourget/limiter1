@@ -108,7 +108,7 @@ public:
     bool match(); // true only when Gain changed and measurement restarted
     // Picks a Style in the editor: writes the Style with its own Attack and Release (plugkit::dynamics::settingsOf) as
     // one undo step, so the Style's sound is what plays. A host or a Preset writing the Style parameter moves neither,
-    // and Attack or Release moved after a pick keeps its value until the next pick. Message thread.
+    // and Attack or Release moved after a pick keeps its value until a different Style is picked. Message thread.
     void chooseStyle (Style style);
 
     // The Full layout's Timing tray is session state, independent of presets, A/B and undo.

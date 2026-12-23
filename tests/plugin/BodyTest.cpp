@@ -1109,6 +1109,39 @@ TEST_CASE ("The strip's knobs, rings, readings, ranges and defaults are the spec
     CHECK (staple::helpAt (&strip.gain().knob()).text.contains ("Alt/Option-drag"));
 }
 
+TEST_CASE ("The current Style and arrow keys preserve custom timing and redo in either view")
+{
+    Editor host;
+    if (GENERATE (false, true))
+    {
+        host.processor.session().setView (plugkit::ui::Session::View::compact);
+        REQUIRE (host.settleUntil ([&] { return bodyOf (host).isCompact(); }));
+    }
+    auto& chip = footerOf (host).styleSelector().chip();
+    auto& history = host.processor.session().editHistory();
+    CHECK (staple::helpTextOf (chip).contains ("Attack and Release"));
+    host.set (ids::attackId, 8.0f);
+    host.set (ids::releaseId, 700.0f);
+    const auto before = history.undoSteps();
+    chip.keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+    chip.keyStateChanged (false);
+    chip.pick (static_cast<int> (limiter1::Style::transparent));
+    host.processor.chooseStyle (limiter1::Style::transparent);
+    CHECK (history.undoSteps() == before);
+    CHECK_THAT (host.value (ids::attackId), WithinAbs (8.0, 1.0e-3));
+    CHECK_THAT (host.value (ids::releaseId), WithinAbs (700.0, 1.0e-2));
+    chip.pick (static_cast<int> (limiter1::Style::punchy));
+    REQUIRE (history.undoSteps() == before + 1);
+    history.undo();
+    // The menu result can arrive before the next editor tick.
+    chip.pick (static_cast<int> (limiter1::Style::transparent));
+    CHECK_THAT (host.value (ids::releaseId), WithinAbs (700.0, 1.0e-2));
+    REQUIRE (history.canRedo());
+    history.redo();
+    CHECK_THAT (host.value (ids::attackId), WithinAbs (5.0, 1.0e-3));
+    CHECK_THAT (host.value (ids::releaseId), WithinAbs (120.0, 1.0e-2));
+}
+
 TEST_CASE ("Picking a Style in the footer sets its own Attack and Release with it, as one undo step; the host's Style moves neither, and the selector follows it")
 {
     Editor host;
