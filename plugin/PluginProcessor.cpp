@@ -4,6 +4,7 @@
 #include "PluginEditor.h"
 
 #include "plugkit/NoSubnormals.h"
+#include "plugkit/ui/LimiterFooter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -290,16 +291,9 @@ bool PluginProcessor::match()
 
 void PluginProcessor::chooseStyle (Style style)
 {
-    // A checked menu item must not replace timing the user has since edited.
-    if (heldSettings().style == style) return;
-    const auto& own = plugkit::dynamics::settingsOf (style);
-    const auto value = [this] (const char* id, double plain) {
-        auto* parameter = parameters.getParameter (id);
-        return plugkit::ui::NewValue { parameter, parameter->convertTo0to1 (static_cast<float> (plain)) };
-    };
-    sessionState.editHistory().setAsOneEdit ({ value (parameters::styleId, static_cast<double> (style)),
-                                               value (parameters::attackId, own.attackMs),
-                                               value (parameters::releaseId, own.releaseMs) });
+    plugkit::ui::limiterFooter::chooseStyle (sessionState.editHistory(), *parameters.getParameter (parameters::styleId),
+                                           *parameters.getParameter (parameters::attackId), *parameters.getParameter (parameters::releaseId),
+                                           static_cast<int> (style));
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()

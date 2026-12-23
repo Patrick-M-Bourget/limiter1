@@ -1,7 +1,7 @@
 #include "PluginEditor.h"
 
 #include "Parameters.h"
-#include "plugkit/ui/staple/Help.h"
+#include "plugkit/ui/LimiterFooter.h"
 #include "plugkit/ui/ValueText.h"
 #include "plugkit/ui/staple/Tokens.h"
 
@@ -31,7 +31,7 @@ plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 } // namespace
 
 Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)),
-      style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
+      style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "",
              plugkit::ui::FooterSelector::presetChoice ({ .choose = [&p] (int i) { p.chooseStyle (static_cast<Style> (i)); } })),
       qualityCard ({ *p.parameterState().getParameter (parameters::truePeakId),
                      *p.parameterState().getParameter (parameters::oversamplingId),
@@ -41,10 +41,7 @@ Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.ses
                      p.parameterState().getParameter (parameters::lookaheadId), [&p] { return p.getSampleRate(); } },
                    p.session().editHistory())
 {
-    qualityCard.attachTo (quality, *this);
-    staple::setHelp (style.chip(), "Changing Style replaces Attack and Release together. Choosing the current style keeps your timing.", "Style");
-    addRight (quality);
-    addRight (style);
+    plugkit::ui::limiterFooter::mountSettings (*this, quality, qualityCard, style);
     refresh();
 }
 

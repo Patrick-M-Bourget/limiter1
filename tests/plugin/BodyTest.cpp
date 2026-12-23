@@ -142,14 +142,12 @@ TEST_CASE ("Loudness keeps DRIVE, GR and OUT visible around the display")
     CHECK (gr.unit() == "dB");
     CHECK (in.unit() == "dBFS");
     CHECK (out.unit() == "dBTP");
-    auto& range = body.display().rangeSelector().chip();
-    REQUIRE (range.choiceNames().size() == 4);
-    range.pick (2);
+    body.display().setOutputScale (2);
     CHECK (out.config().lowDb == -16);
     CHECK (gr.config().lowDb == -12);
-    range.pick (3);
+    body.display().setOutputScale (3);
     CHECK (out.config().labelOffsetDb == 14);
-    range.pick (0);
+    body.display().setOutputScale (0);
     CHECK (out.config().lowDb == -48);
 
     // The output's held peak reads green while it stays under the Ceiling, else not.
@@ -287,7 +285,7 @@ TEST_CASE ("Level, VU and Loudness share a fixed display, meter positions and ed
         host.settle();
         CHECK (views.chosen() == choice);
         CHECK (display.graph().isShowing() == (choice == 0));
-        CHECK (display.speedSelector().isEnabled() == (choice == 0));
+        CHECK (display.displayButton().isShowing());
         CHECK (display.vuMeter().isShowing() == (choice == 1));
         CHECK (body.loudnessMeter().isShowing() == (choice == 2));
         CHECK (host.processor.meterView() == choice);
@@ -371,14 +369,14 @@ TEST_CASE ("VU selection and calibration follow the session through editor reope
     CHECK (vu.calibration().chip().getButtonText().contains ("18"));
 }
 
-TEST_CASE ("The bottom bar, left to right: Input, Style, the Quality readout, then the Output readout, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
+TEST_CASE ("The bottom bar, left to right: Input, Unity, Delta, Display, Quality, Style, Output, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
 {
     Editor host;
     auto& footer = footerOf (host);
     auto& display = bodyOf (host).display();
     CHECK (display.unityButton().getParentComponent() == &footer);
     CHECK (display.deltaButton().getParentComponent() == &footer);
-    CHECK (display.speedSelector().getParentComponent() == &footer);
+    CHECK (display.displayButton().getParentComponent() == &footer);
     const auto compact = GENERATE (false, true);
     CAPTURE (compact);
     host.processor.session().setView (compact ? plugkit::ui::Session::View::compact : plugkit::ui::Session::View::full);
@@ -387,12 +385,14 @@ TEST_CASE ("The bottom bar, left to right: Input, Style, the Quality readout, th
     // with Global Bypass on.
     const auto& window = compact ? limiter1::PluginProcessor::compactWindow : limiter1::PluginProcessor::window;
     editorOf (host).setSize (window.minimum.x, window.minimum.y);
+    host.set (ids::truePeakId, 0);
+    host.set (ids::oversamplingId, 0);
     host.set (ids::ditherId, static_cast<float> (limiter1::DitherDepth::bits24));
     host.set (ids::globalBypassId, 1.0f);
     host.settleUntil ([&] { return editorOf (host).header().globalBypass().isBypassed() && footer.qualityReadout().getButtonText().contains ("24 bit"); });
     host.settle();
     const std::vector<juce::Component*> order { &footer.inputReadout(), &display.unityButton(),
-                                               &display.deltaButton(), &display.speedSelector(), &display.rangeSelector(),
+                                               &display.deltaButton(), &display.displayButton(),
                                                &footer.qualityReadout(), &footer.styleSelector(),
                                                &footer.outputReadout(), &footer.viewSwitch(), &footer.uiScaleMenu() };
     CHECK (footer.items() == order);
@@ -407,31 +407,31 @@ TEST_CASE ("The bottom bar, left to right: Input, Style, the Quality readout, th
             CHECK (order[i]->getExplicitFocusOrder() < order[i + 1]->getExplicitFocusOrder());
         }
     }
-    CHECK (display.rangeSelector().getWidth() >= display.rangeSelector().getIdealWidth());
-    CHECK (footer.qualityReadout().getWidth() >= footer.qualityReadout().getShrunkWidth());
+    CHECK (display.displayButton().getWidth() >= display.displayButton().getIdealWidth());
+    CHECK (footer.qualityReadout().getWidth() >= footer.qualityReadout().getIdealWidth());
     CHECK (footer.outputReadout().getWidth() >= footer.outputReadout().getIdealWidth());
     CHECK (footer.viewSwitch().getWidth() == footer.viewSwitch().idealWidth());
 
     CHECK (footer.qualityReadout().getTitle() == "Quality");
 }
 
-TEST_CASE ("The Quality readout reads True Peak, the Oversampling, Dither and the DC Filter as they play")
+TEST_CASE ("The Quality readout reads True Peak, Oversampling and Dither without a DC badge")
 {
     Editor host;
     auto& readout = footerOf (host).qualityReadout();
-    CHECK (readout.getButtonText() == juce::String::fromUTF8 ("TP \xc2\xb7 4x \xc2\xb7 DC"));
+    CHECK (readout.getButtonText() == juce::String::fromUTF8 ("TP · 4×"));
     host.set (ids::truePeakId, 0);
     host.set (ids::oversamplingId, 0);
     host.set (ids::ditherId, 1);
     host.set (ids::dcFilterId, 0);
     host.settleUntil ([&] { return readout.getButtonText().contains ("No OS"); });
-    CHECK (readout.getButtonText() == juce::String::fromUTF8 ("No OS \xc2\xb7 16 bit"));
+    CHECK (readout.getButtonText() == juce::String::fromUTF8 ("Sample Peak · No OS · 16 bit"));
     host.set (ids::truePeakId, 1);
     host.set (ids::ditherId, 0);
     host.set (ids::dcFilterId, 1);
     host.set (ids::oversamplingId, static_cast<float> (limiter1::Oversampling::x8));
-    host.settleUntil ([&] { return readout.getButtonText().contains ("8x"); });
-    CHECK (readout.getButtonText() == juce::String::fromUTF8 ("TP \xc2\xb7 8x \xc2\xb7 DC"));
+    host.settleUntil ([&] { return readout.getButtonText().contains (juce::String::fromUTF8 ("8×")); });
+    CHECK (readout.getButtonText() == juce::String::fromUTF8 ("TP · 8×"));
 }
 
 TEST_CASE ("The Quality readout opens the Quality popover: True Peak, DC Filter, Oversampling and Dither in Tab order, each writing its host parameter as one undo step")
@@ -532,7 +532,7 @@ TEST_CASE ("Quality survives session restore and editor teardown with the popove
     CHECK_FALSE (card.dcFilterButton().getToggleState());
     CHECK (card.oversamplingSelector().chip().getButtonText() == "Off");
     CHECK (card.ditherSelector().chip().getButtonText() == "24 bit (Strong)");
-    CHECK (footer.qualityReadout().getButtonText() == juce::String::fromUTF8 ("No OS \xc2\xb7 24 bit"));
+    CHECK (footer.qualityReadout().getButtonText() == juce::String::fromUTF8 ("Sample Peak · No OS · 24 bit"));
     REQUIRE (card.isOpen());
     reopen (host);
     auto& next = footerOf (host);
@@ -999,7 +999,7 @@ TEST_CASE ("Compact places the shared Gain beside the display and preserves all 
     auto& out = body.outputMeter();
     host.set (ids::gainId, 12.0f);
     host.set (ids::clipId, 0.5f);
-    display.rangeSelector().chip().pick (2);
+    display.setOutputScale (2);
     playBeat (host, 0.6);
     REQUIRE (host.settleUntil ([&] { return gr.heldDb() > 0.5 && out.heldDb() > -12.0; }));
     const auto drive = in.heldDb(), reduction = gr.heldDb(), peak = out.heldDb();
@@ -1147,7 +1147,7 @@ TEST_CASE ("Picking a Style in the footer sets its own Attack and Release with i
     Editor host;
     auto& style = footerOf (host).styleSelector();
     auto& history = host.processor.session().editHistory();
-    CHECK (style.getLabel() == "Style");
+    CHECK (style.getLabel().isEmpty());
     CHECK (style.chip().getButtonText() == "Transparent");
     host.set (ids::attackId, 8.0f);
     host.set (ids::releaseId, 700.0f);
@@ -1245,7 +1245,7 @@ TEST_CASE ("Tab follows the wheel, display and meters in their Full and Compact 
     auto& strip = body.fullStrip();
     const auto order = [] (juce::Component& c) { return c.getExplicitFocusOrder(); };
     CHECK (order (display.unityButton()) < order (display.deltaButton()));
-    CHECK (order (display.deltaButton()) < order (display.speedSelector()));
+    CHECK (order (display.deltaButton()) < order (display.displayButton()));
     CHECK (order (display.views()) < order (display.ceilingLine()));
     const auto tab = strip.tabOrder();
     for (size_t i = 0; i + 1 < tab.size(); ++i)
@@ -1271,15 +1271,48 @@ TEST_CASE ("Tab follows the wheel, display and meters in their Full and Compact 
     CHECK (strip.tabOrder().front() == &strip.gain().knob());
 }
 
-TEST_CASE ("The display's speed chip picks how fast the history scrolls, Medium to start")
+TEST_CASE ("Display groups checked history and OUT scale choices without moving the footer")
 {
     Editor host;
     auto& display = bodyOf (host).display();
-    CHECK (display.speedSelector().chip().getButtonText() == "Medium");
-    display.speedSelector().chip().pick (0);
-    host.settle();
+    auto& button = display.displayButton();
+    const auto bounds = button.getBounds();
+    const auto action = [&] (const juce::String& name, bool checked) -> std::function<void()> {
+        auto menu = display.displayMenu();
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (it.getItem().text == name)
+            {
+                CHECK (it.getItem().isTicked == checked);
+                return it.getItem().action;
+            }
+        return {};
+    };
+    REQUIRE (action ("Medium", true));
+    const auto freeze = action ("Off", false);
+    REQUIRE (freeze);
+    freeze();
+    CHECK (button.getButtonText() == "Scroll Off");
+    CHECK (button.getBounds() == bounds);
+    const auto resume = action ("Fast", false);
+    REQUIRE (resume);
+    for (const int view : { 1, 2 })
+    {
+        display.setView (view);
+        CHECK_FALSE (action ("Medium", false));
+        CHECK (button.getButtonText() == "Display");
+        CHECK (button.getBounds() == bounds);
+        resume();
+        CHECK (display.graph().speed() == plugkit::ui::PeakHistoryGraph::Speed::off);
+        const auto zoom = action ("K-14", view == 2);
+        REQUIRE (zoom);
+        zoom();
+        CHECK (bodyOf (host).outputMeter().config().labelOffsetDb == 14);
+    }
+    display.setView (0);
+    CHECK (button.getButtonText() == "Scroll Off");
+    resume();
+    CHECK (button.getButtonText() == "Display");
     CHECK (display.graph().speed() == plugkit::ui::PeakHistoryGraph::Speed::fast);
-    CHECK (display.speedSelector().chip().getButtonText() == "Fast");
 }
 
 TEST_CASE ("Snapshots: the Full view at its default size, its narrowest and the artboard's 1200 x 812, with the Loudness Panel and in Delta, then the Compact view with each of its meters, limiting a beat")
