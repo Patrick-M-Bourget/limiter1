@@ -9,6 +9,7 @@
 #include "plugkit/ui/staple/Help.h"
 
 #include "plugkit/ui/ViewSwitch.h"
+#include "plugkit/ui/LoudnessTargetText.h"
 #include "plugkit/ui/staple/controls/ParameterRing.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -167,12 +168,12 @@ TEST_CASE ("Loudness keeps DRIVE, GR and OUT visible around the display")
 TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like -14 (Strm)")
 {
     using limiter1::Target;
-    CHECK (limiter1::Body::targetChipText (Target::streaming) == minus + "14 (Strm)");
-    CHECK (limiter1::Body::targetChipText (Target::appleMusic) == minus + "16 (Apple)");
-    CHECK (limiter1::Body::targetChipText (Target::podcast) == minus + "16 (Pod)");
-    CHECK (limiter1::Body::targetChipText (Target::broadcast) == minus + "23 (Bcast)");
-    CHECK (limiter1::Body::targetChipText (Target::loudMaster) == minus + "9 (Loud)");
-    CHECK (limiter1::Body::targetChipText (Target::off) == "Off");
+    CHECK (plugkit::ui::loudnessTargetText (Target::streaming) == minus + "14 (Strm)");
+    CHECK (plugkit::ui::loudnessTargetText (Target::appleMusic) == minus + "16 (Apple)");
+    CHECK (plugkit::ui::loudnessTargetText (Target::podcast) == minus + "16 (Pod)");
+    CHECK (plugkit::ui::loudnessTargetText (Target::broadcast) == minus + "23 (Bcast)");
+    CHECK (plugkit::ui::loudnessTargetText (Target::loudMaster) == minus + "9 (Loud)");
+    CHECK (plugkit::ui::loudnessTargetText (Target::off) == "Off");
 
     Editor host;
     auto& body = bodyOf (host);
@@ -182,6 +183,12 @@ TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like
     CHECK (chip.isShowing());
     CHECK (body.loudnessMeter().isParentOf (&chip));
     CHECK (chip.getButtonText() == minus + "14 (Strm)");
+    // The host and the menu must agree even when two named targets have equal LUFS.
+    auto* parameter = host.processor.parameterState().getParameter (limiter1::parameters::targetId);
+    REQUIRE (parameter != nullptr);
+    CHECK (parameter->getAllValueStrings() == juce::StringArray { "Streaming", "Apple Music", "Podcast", "Broadcast", "Loud master", "Off" });
+    for (std::size_t i = 0; i < limiter1::targets.size(); ++i)
+        CHECK (static_cast<std::size_t> (limiter1::targets[i].id) == i);
     // Its menu offers the six Targets, Streaming first and Off last.
     juce::StringArray items;
     const auto menu = chip.menu();

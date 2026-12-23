@@ -1,6 +1,7 @@
 #include "Parameters.h"
 
 #include "plugkit/ui/ParameterTable.h"
+#include "plugkit/ui/LoudnessTargetText.h"
 
 #include <algorithm>
 #include <array>
@@ -28,12 +29,9 @@ juce::AudioParameterFloatAttributes clipText()
 }
 
 constexpr std::array styles { Style::transparent, Style::punchy, Style::dynamic, Style::loud, Style::safe };
-constexpr std::array targetChoices { Target::streaming, Target::appleMusic, Target::podcast, Target::broadcast, Target::loudMaster, Target::off };
 constexpr std::array oversamplings { Oversampling::x1, Oversampling::x2, Oversampling::x4, Oversampling::x8 };
 constexpr std::array depths { DitherDepth::off, DitherDepth::bits16, DitherDepth::bits24 };
 constexpr std::array shapings { NoiseShaping::flat, NoiseShaping::light, NoiseShaping::strong };
-
-const char* targetName (Target target) { return infoOf (target).name; }
 
 } // namespace
 
@@ -96,7 +94,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         Float { gainId, "Gain", linear (ranges::gain), defaults.gainDb, fixedText (1, "dB") },
         Float { ceilingId, "Ceiling", linear (ranges::ceiling), defaults.ceilingDb, fixedText (2, "dB") },
         Choice { styleId, "Style", table::choiceNames (styles, styleName), static_cast<int> (defaults.style) },
-        Choice { targetId, "Target", table::choiceNames (targetChoices, targetName), static_cast<int> (defaults.target) },
+        Choice { targetId, "Target", plugkit::ui::loudnessTargetNames(), static_cast<int> (defaults.target) },
         // Attack from 0 ms: even in the square root of the time, so the short attacks a limiter uses get most of the travel.
         Float { attackId, "Attack", table::squareRoot (ranges::attack), defaults.attackMs, fixedText (2, "ms") },
         Float { releaseId, "Release", table::logarithmic (ranges::release), defaults.releaseMs, fixedText (1, "ms") },
@@ -154,7 +152,7 @@ Settings SettingsReader::read() const
     return { .gainDb = table::plainOf (gain),
              .ceilingDb = table::plainOf (ceiling),
              .style = table::choiceOf (style, styles),
-             .target = table::choiceOf (target, targetChoices),
+             .target = table::choiceOf (target, targets).id,
              .attackMs = table::plainOf (attack),
              .releaseMs = table::plainOf (release),
              .autoRelease = table::isOn (autoRelease),
