@@ -917,6 +917,40 @@ TEST_CASE ("The Full view keeps Gain centred between Lookahead, Link, Inflate an
     CHECK (strip.curveRing().getStyle() == staple::ParameterRing::Style::hairline);
 }
 
+TEST_CASE ("Mono shows one bar per meter and disables both Link edits until stereo returns")
+{
+    Editor host;
+    auto& body = bodyOf (host);
+    auto& strip = body.strip();
+    auto& link = *strip.knob (ids::transientLinkId);
+    auto& ring = strip.releaseLinkRing();
+    host.set (ids::transientLinkId, 43.0f);
+    host.set (ids::releaseLinkId, 72.0f);
+    host.settle();
+    const auto gainBounds = strip.gain().getBounds();
+    const auto linkBounds = link.getBounds();
+    for (bool mono : { true, false })
+    {
+        CAPTURE (mono);
+        auto layout = host.processor.getBusesLayout();
+        const auto channels = mono ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
+        layout.inputBuses.set (0, channels);
+        layout.outputBuses.set (0, channels);
+        REQUIRE (host.processor.setBusesLayout (layout));
+        REQUIRE (host.settleUntil ([&] { return link.knob().isEnabled() != mono && ring.isEnabled() != mono; }));
+        CHECK (body.inputMeter().bars() == channels.size());
+        CHECK (body.outputMeter().bars() == channels.size());
+        CHECK (body.gainReductionMeter().bars() == 1);
+        CHECK (link.isShowing());
+        CHECK (link.getBounds() == linkBounds);
+        CHECK (strip.gain().getBounds() == gainBounds);
+        CHECK (strip.gain().knob().isEnabled());
+        CHECK_THAT (link.knob().getValue(), WithinAbs (43.0, 0.001));
+        CHECK_THAT (ring.getValue(), WithinAbs (72.0, 0.001));
+        CHECK (staple::helpTextOf (ring).contains ("needs two channels") == mono);
+    }
+}
+
 TEST_CASE ("Timing drawer can be opened, edited and closed from the keyboard without changing Gain")
 {
     Editor host;

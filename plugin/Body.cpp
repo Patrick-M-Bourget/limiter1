@@ -140,7 +140,11 @@ void Body::tick (double)
     loudness.setMatchPlan (processor.matchPlan());
     picture.ceilingLine().setTruePeak (processor.heldSettings().truePeak);
     const auto reading = processor.readLoudness();
-    picture.vuMeter().setLevels (processor.vuLevels(), processor.getMainBusNumOutputChannels() == 1);
+    const bool mono = processor.getMainBusNumOutputChannels() == 1;
+    controls.setMono (mono);
+    input.setMono (mono);
+    output.setMono (mono);
+    picture.vuMeter().setLevels (processor.vuLevels(), mono);
     picture.setLoudness (reading.shortTerm, reading.integrated, processor.loudnessPaused());
     picture.setGainReduction (gainReduction.shownDb (0));
 }
