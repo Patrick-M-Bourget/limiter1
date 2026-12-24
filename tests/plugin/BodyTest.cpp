@@ -1,4 +1,4 @@
-// The shared Gain strip, Timing drawer, footer Style, graph and Ceiling,
+// The shared Gain strip, Clip satellite, footer Style, graph and Ceiling,
 // level and loudness meters, controls, keyboard navigation and editor captures.
 
 #include "Parameters.h"
@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <vector>
 
 using Catch::Matchers::WithinAbs;
 using Editor = harness::OpenEditor<host::TemporaryProcessor>;
@@ -38,6 +39,21 @@ void click (juce::Component& target)
     const auto at = target.getLocalBounds().toFloat().getCentre();
     target.mouseDown (harness::mouseEvent (target, at, juce::ModifierKeys::leftButtonModifier, at));
     target.mouseUp (harness::mouseEvent (target, at, {}, at));
+}
+
+void toggleUnity (Editor& host)
+{
+    auto& out = footerOf (host).outputReadout();
+    auto& unity = bodyOf (host).display().unityButton();
+    out.onClick();
+    host.settleAnimations();
+    REQUIRE (unity.isShowing());
+    REQUIRE (unity.getButtonText() == "=");
+    click (unity);
+    out.onClick();
+    host.settleAnimations();
+    CHECK_FALSE (unity.isShowing());
+    CHECK (out.monitorActive() == host.processor.unityOn());
 }
 
 void showLoudness (Editor& host)
@@ -165,61 +181,29 @@ TEST_CASE ("Loudness keeps DRIVE, GR and OUT visible around the display")
     CHECK (in.heldDb() > out.heldDb());
 }
 
-TEST_CASE ("The Target chip on the Loudness Panel picks the Target, reading like -14 (Strm)")
+TEST_CASE ("Loudness target edits change only the reference and undo in one step")
 {
-    using limiter1::Target;
-    CHECK (plugkit::ui::loudnessTargetText (Target::streaming) == minus + "14 (Strm)");
-    CHECK (plugkit::ui::loudnessTargetText (Target::appleMusic) == minus + "16 (Apple)");
-    CHECK (plugkit::ui::loudnessTargetText (Target::podcast) == minus + "16 (Pod)");
-    CHECK (plugkit::ui::loudnessTargetText (Target::broadcast) == minus + "23 (Bcast)");
-    CHECK (plugkit::ui::loudnessTargetText (Target::loudMaster) == minus + "9 (Loud)");
-    CHECK (plugkit::ui::loudnessTargetText (Target::off) == "Off");
-
     Editor host;
     auto& body = bodyOf (host);
-    host.settle();
     showLoudness (host);
     auto& chip = body.targetChip();
-    CHECK (chip.isShowing());
-    CHECK (body.loudnessMeter().isParentOf (&chip));
-    CHECK (chip.getButtonText() == minus + "14 (Strm)");
-    // The host and the menu must agree even when two named targets have equal LUFS.
-    auto* parameter = host.processor.parameterState().getParameter (limiter1::parameters::targetId);
-    REQUIRE (parameter != nullptr);
-    CHECK (parameter->getAllValueStrings() == juce::StringArray { "Streaming", "Apple Music", "Podcast", "Broadcast", "Loud master", "Off" });
-    for (std::size_t i = 0; i < limiter1::targets.size(); ++i)
-        CHECK (static_cast<std::size_t> (limiter1::targets[i].id) == i);
-    // Its menu offers the six Targets, Streaming first and Off last.
-    juce::StringArray items;
-    const auto menu = chip.menu();
-    for (juce::PopupMenu::MenuItemIterator item (menu); item.next();)
-        items.add (item.getItem().text);
-    CHECK (items == juce::StringArray { "Streaming " + minus + "14", "Apple Music " + minus + "16", "Podcast " + minus + "16",
-                                        "Broadcast " + minus + "23", "Loud master " + minus + "9", "Off" });
-    // A pick writes the Target as one undo step; the panel's scale chip names it.
-    const int steps = host.processor.session().editHistory().undoSteps();
-    chip.pick (static_cast<int> (Target::broadcast));
-    host.settle();
-    CHECK (host.processor.heldSettings().target == Target::broadcast);
-    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
-    host.settleUntil ([&] { return chip.getButtonText() == minus + "23 (Bcast)"; });
-    CHECK (chip.getButtonText() == minus + "23 (Bcast)");
-    CHECK (body.loudnessMeter().scaleText().contains ("Bcast"));
-    // The scale chip keeps its width for the longer name (plugkit PR 304).
-    host.settle();
-    CHECK (body.loudnessMeter().scaleChip().getWidth() > 0);
-    CHECK_THAT (body.loudnessMeter().target(), WithinAbs (-23.0, 1.0e-6));
-
-    // Match is the panel's too, and has nothing to reach while the Target is Off.
-    CHECK (body.loudnessMeter().isParentOf (&body.matchButton()));
-    CHECK_FALSE (body.matchButton().isEnabled());
-    CHECK (staple::helpTextOf (body.matchButton()).contains ("Play a loud passage"));
-    CHECK (staple::helpTextOf (chip).contains ("Play a loud passage"));
-    chip.pick (static_cast<int> (Target::off));
-    host.settleUntil ([&] { return staple::helpTextOf (chip).contains ("Choose a loudness target"); });
-    CHECK (staple::helpTextOf (body.matchButton()).contains ("Choose a loudness target"));
-    CHECK_FALSE (body.matchButton().isEnabled());
-    CHECK (chip.getButtonText() == "Off");
+    REQUIRE (chip.isShowing());
+    CHECK (chip.getInlineLabel() == "Target");
+    CHECK (chip.getWidth() >= chip.widestIdealWidth());
+    CHECK (chip.getButtonText().contains ("Streaming"));
+    CHECK (chip.getButtonText().contains ("LUFS"));
+    const auto gain = host.value (ids::gainId);
+    auto& history = host.processor.session().editHistory();
+    const int steps = history.undoSteps();
+    chip.pick (static_cast<int> (limiter1::Target::broadcast));
+    REQUIRE (host.settleUntil ([&] { return body.loudnessMeter().target() == -23.0; }));
+    CHECK (history.undoSteps() == steps + 1);
+    CHECK (host.value (ids::gainId) == gain);
+    history.undo();
+    REQUIRE (host.settleUntil ([&] { return body.loudnessMeter().target() == -14.0; }));
+    chip.pick (static_cast<int> (limiter1::Target::off));
+    REQUIRE (host.settleUntil ([&] { return ! std::isfinite (body.loudnessMeter().target()); }));
+    CHECK_FALSE (body.loudnessMeter().differenceText().contains (" LU"));
 }
 
 TEST_CASE ("The Loudness Panel's pause holds the readings and its restart clears them")
@@ -299,12 +283,18 @@ TEST_CASE ("Level, VU and Loudness share a fixed display, meter positions and ed
         CHECK (host.processor.loudnessShown() == (choice == 2));
         CHECK (positions() == original);
         auto& ceiling = display.ceilingLine();
-        CHECK (display.getComponentAt (display.getLocalPoint (&ceiling, ceiling.pillBounds().getCentre().roundToInt())) == &ceiling);
+        for (auto point : { ceiling.pillBounds().getCentre(), ceiling.meterHandleCentre() })
+            CHECK (body.getComponentAt (body.getLocalPoint (&ceiling, point.roundToInt())) == &ceiling);
+        const auto label = body.getLocalPoint (&ceiling, ceiling.pillBounds().getCentre().roundToInt());
+        CHECK (label.y > body.outputMeter().getBottom());
+        CHECK (label.x > display.getRight());
+        auto& out = body.outputMeter();
+        CHECK (body.getComponentAt (body.getLocalPoint (&out, out.numberArea().getCentre().roundToInt())) == &out);
         if (choice != 2) continue;
 
         auto& panel = body.loudnessMeter();
-        std::vector<juce::Component*> controls { &panel.readingChip(), &panel.scaleChip(), &panel.pauseButton(),
-                                                 &panel.restartButton(), &body.targetChip(), &body.matchButton() };
+        std::vector<juce::Component*> controls { &panel.pauseButton(),
+                                                 &panel.restartButton(), &body.targetChip() };
         std::vector<juce::Rectangle<int>> taken;
         for (auto* control : controls)
         {
@@ -313,7 +303,9 @@ TEST_CASE ("Level, VU and Loudness share a fixed display, meter positions and ed
             const auto area = display.getLocalArea (control, control->getLocalBounds());
             REQUIRE_FALSE (area.isEmpty());
             CHECK (display.getLocalBounds().contains (area));
-            CHECK (area.getY() >= views.getBottom());
+            CHECK_FALSE (area.intersects (views.getBounds()));
+            if (control == &body.targetChip())
+                CHECK (area.getX() >= views.getRight());
             for (auto previous : taken) CHECK_FALSE (previous.intersects (area));
             taken.push_back (area);
         }
@@ -373,15 +365,18 @@ TEST_CASE ("VU selection and calibration follow the session through editor reope
     REQUIRE (host.settleUntil ([&] { return vu.isShowing(); }));
     CHECK (display.views().chosen() == 1);
     CHECK_THAT (vu.referenceDb(), WithinAbs (-18.0, 1.0e-3));
+    CHECK (vu.calibration().chip().getInlineLabel() == "0 VU");
     CHECK (vu.calibration().chip().getButtonText().contains ("18"));
 }
 
-TEST_CASE ("The bottom bar, left to right: Input, Unity, Delta, Display, Quality, Style, Output, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
+TEST_CASE ("The bottom bar, left to right: Input, Delta, Display, Quality, Style, Output, the view icon and UI Scale, in both views, none overlapping or clipped at the narrowest")
 {
     Editor host;
     auto& footer = footerOf (host);
     auto& display = bodyOf (host).display();
-    CHECK (display.unityButton().getParentComponent() == &footer);
+    CHECK (display.unityButton().getParentComponent() == &footer.outputPopover());
+    CHECK (display.deltaButton().getIcon() == staple::Icon::delta);
+    CHECK (display.deltaButton().getTitle() == "Delta");
     CHECK (display.deltaButton().getParentComponent() == &footer);
     CHECK (display.displayButton().getParentComponent() == &footer);
     const auto compact = GENERATE (false, true);
@@ -398,11 +393,15 @@ TEST_CASE ("The bottom bar, left to right: Input, Unity, Delta, Display, Quality
     host.set (ids::globalBypassId, 1.0f);
     host.settleUntil ([&] { return editorOf (host).header().globalBypass().isBypassed() && footer.qualityReadout().getButtonText().contains ("24 bit"); });
     host.settle();
-    const std::vector<juce::Component*> order { &footer.inputReadout(), &display.unityButton(),
+    const std::vector<juce::Component*> order { &footer.inputReadout(),
                                                &display.deltaButton(), &display.displayButton(),
-                                               &footer.qualityReadout(), &footer.styleSelector(),
+                                               &footer.styleSelector(), &footer.qualityReadout(),
                                                &footer.outputReadout(), &footer.viewSwitch(), &footer.uiScaleMenu() };
-    CHECK (footer.items() == order);
+    // Check for stray controls as well as the order and positions below.
+    const auto& children = footer.getChildren();
+    CHECK (std::count_if (children.begin(), children.end(), [] (auto* item) {
+        return item->isVisible() && item->getExplicitFocusOrder() > 0;
+    }) == static_cast<int> (order.size()));
     for (size_t i = 0; i < order.size(); ++i)
     {
         CAPTURE (i, order[i]->getTitle());
@@ -426,6 +425,9 @@ TEST_CASE ("The Quality readout reads True Peak, Oversampling and Dither without
 {
     Editor host;
     auto& readout = footerOf (host).qualityReadout();
+    CHECK (&readout == &footerOf (host).qualityPopover().readout());
+    CHECK (readout.getInlineLabel() == "Quality");
+    const auto before = readout.getBounds();
     CHECK (readout.getButtonText() == juce::String::fromUTF8 ("TP · 4×"));
     host.set (ids::truePeakId, 0);
     host.set (ids::oversamplingId, 0);
@@ -434,6 +436,8 @@ TEST_CASE ("The Quality readout reads True Peak, Oversampling and Dither without
     host.settleUntil ([&] { return readout.getButtonText().contains ("No OS"); });
     CHECK (readout.getButtonText() == juce::String::fromUTF8 ("Sample Peak · No OS · 16 bit"));
     CHECK (readout.getDescription() == "True Peak off, oversampling off, dither 16 bit");
+    CHECK (readout.getBounds() == before);
+    CHECK_FALSE (readout.isShrunk());
     host.set (ids::truePeakId, 1);
     host.set (ids::ditherId, 0);
     host.set (ids::dcFilterId, 1);
@@ -443,7 +447,7 @@ TEST_CASE ("The Quality readout reads True Peak, Oversampling and Dither without
     CHECK (readout.getDescription() == "True Peak on, oversampling 8 times, dither off");
 }
 
-TEST_CASE ("The Quality readout opens the Quality popover: True Peak, DC Filter, Oversampling and Dither in Tab order, each writing its host parameter as one undo step")
+TEST_CASE ("The Quality readout opens the Quality popover: True Peak, DC Filter, Oversampling, Dither and Lookahead in Tab order, each writing its host parameter as one undo step")
 {
     Editor host;
     auto& footer = footerOf (host);
@@ -455,7 +459,7 @@ TEST_CASE ("The Quality readout opens the Quality popover: True Peak, DC Filter,
     CHECK (footer.qualityReadout().isOpen());
     writeShot (host, "quality");
     const std::vector<juce::Component*> rows { &popover.truePeakButton(), &popover.dcFilterButton(),
-                                               &popover.oversamplingSelector(), &popover.ditherSelector() };
+                                               &popover.oversamplingSelector(), &popover.ditherSelector(), &popover.lookaheadSlider() };
     for (size_t i = 0; i < rows.size(); ++i)
     {
         CAPTURE (i);
@@ -489,6 +493,16 @@ TEST_CASE ("The Quality readout opens the Quality popover: True Peak, DC Filter,
     popover.oversamplingSelector().chip().pick (static_cast<int> (limiter1::Oversampling::x8));
     CHECK (host.value (ids::oversamplingId) == static_cast<float> (limiter1::Oversampling::x8));
     CHECK (history.undoSteps() == steps + 3);
+    auto& ahead = popover.lookaheadSlider();
+    const auto initial = host.value (ids::lookaheadId);
+    ahead.grabKeyboardFocus();
+    REQUIRE (ahead.hasKeyboardFocus (false));
+    host.press (juce::KeyPress (juce::KeyPress::upKey));
+    CHECK (host.value (ids::lookaheadId) > initial);
+    CHECK (history.undoSteps() == steps + 4);
+    history.undo();
+    host.settle();
+    CHECK_THAT (ahead.getValue(), WithinAbs (initial, 0.001));
     host.set (ids::truePeakId, 1.0f);
     host.settleUntil ([&] { return popover.truePeakButton().getToggleState(); });
     CHECK (popover.truePeakButton().getToggleState());
@@ -619,7 +633,7 @@ TEST_CASE ("The bar's view icon and the UI Scale menu's View section switch the 
     CHECK (editorOf (host).getWidth() == limiter1::PluginProcessor::window.defaultSize.x);
 }
 
-TEST_CASE ("The display's Gain Reduction and the footer's Unity and Delta")
+TEST_CASE ("The display's Gain Reduction and Unity in Out and Delta in the footer")
 {
     Editor host;
     auto& display = bodyOf (host).display();
@@ -632,7 +646,7 @@ TEST_CASE ("The display's Gain Reduction and the footer's Unity and Delta")
     CHECK (staple::helpTextOf (display.deltaButton()).contains ("Inflate"));
     // Unity and Delta are the processor's, in no undo step; Delta shows only what the limiter takes away.
     const int steps = host.processor.session().editHistory().undoSteps();
-    click (display.unityButton());
+    toggleUnity (host);
     click (display.deltaButton());
     host.settle();
     CHECK (staple::helpTextOf (display.unityButton()).contains ("again"));
@@ -641,7 +655,7 @@ TEST_CASE ("The display's Gain Reduction and the footer's Unity and Delta")
     CHECK (host.processor.deltaOn());
     CHECK (display.graph().delta());
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
-    click (display.unityButton());
+    toggleUnity (host);
     click (display.deltaButton());
     CHECK_FALSE (host.processor.unityOn());
     CHECK_FALSE (display.graph().delta());
@@ -670,11 +684,11 @@ TEST_CASE ("Monitoring names the audible mode on every tab in Full and Compact")
         CHECK (display.views().chosen() == view);
         CHECK (status() == "Delta" + held);
     }
-    click (display.unityButton());
+    toggleUnity (host);
     CHECK (host.settleUntil ([&] { return status() == "Unity + Delta" + held; }));
     click (display.deltaButton());
     CHECK (host.settleUntil ([&] { return status() == "Unity" + held; }));
-    click (display.unityButton());
+    toggleUnity (host);
     CHECK (host.settleUntil ([&] { return ! status().contains ("Unity") && ! status().contains ("Delta"); }));
 }
 
@@ -683,7 +697,7 @@ TEST_CASE ("Unity and Delta stay visible across bypass and editor reopening")
     Editor host;
     auto& display = bodyOf (host).display();
     const auto position = display.deltaButton().getBounds();
-    click (display.unityButton());
+    toggleUnity (host);
     click (display.deltaButton());
     host.set (ids::globalBypassId, 1.0f);
     host.settle();
@@ -694,14 +708,19 @@ TEST_CASE ("Unity and Delta stay visible across bypass and editor reopening")
     reopen (host);
     auto& next = bodyOf (host).display();
     CHECK (next.deltaButton().getBounds() == position);
-    CHECK (next.unityButton().getButtonText() == "Unity On");
-    CHECK (next.deltaButton().getButtonText() == "Delta On");
+    CHECK (next.unityButton().getToggleState());
+    CHECK (footerOf (host).outputReadout().monitorActive());
+    CHECK (next.deltaButton().isLit());
     CHECK (next.graph().delta());
     host.processor.setUnity (false);
     host.processor.setDelta (false);
-    host.settleUntil ([&] { return ! next.deltaButton().getToggleState(); });
-    CHECK (next.unityButton().getButtonText() == "Unity");
-    CHECK (next.deltaButton().getButtonText() == "Delta");
+    // The display follows the processor, then the footer reads the updated toggle.
+    REQUIRE (host.settleUntil ([&] {
+        return ! next.deltaButton().getToggleState() && ! footerOf (host).outputReadout().monitorActive();
+    }));
+    CHECK_FALSE (next.unityButton().getToggleState());
+    CHECK_FALSE (footerOf (host).outputReadout().monitorActive());
+    CHECK_FALSE (next.deltaButton().isLit());
 }
 
 TEST_CASE ("The display is one combined waveform: the louder channel, the Gain Reduction hanging from the top with a tag at most every half second, one Ceiling Line and no LUFS on the dB scale")
@@ -732,7 +751,7 @@ TEST_CASE ("The display is one combined waveform: the louder channel, the Gain R
     CHECK_THAT (peak->db, WithinAbs (bodyOf (host).gainReductionMeter().heldDb(), 0.01));
 }
 
-TEST_CASE ("Dragging the Ceiling Line sets the Ceiling as one undo step, and a double-click returns its default")
+TEST_CASE ("Level and OUT handles edit one Ceiling across scales and views with undo and reset")
 {
     Editor host;
     if (GENERATE (false, true))
@@ -740,11 +759,20 @@ TEST_CASE ("Dragging the Ceiling Line sets the Ceiling as one undo step, and a d
         host.processor.session().setView (plugkit::ui::Session::View::compact);
         REQUIRE (host.settleUntil ([&] { return bodyOf (host).isCompact(); }));
     }
-    auto& line = bodyOf (host).display().ceilingLine();
+    auto& screen = bodyOf (host).display();
+    const int scale = GENERATE (-1, 0, 2, 3);
+    if (scale >= 0)
+    {
+        screen.setView (scale == 2 ? 1 : 2);
+        screen.setOutputScale (scale);
+        host.settle();
+    }
+    auto& line = screen.ceilingLine();
+    auto handlePoint = [&] { return scale < 0 ? line.handleCentre() : line.meterHandleCentre(); };
     auto& history = host.processor.session().editHistory();
     const float before = host.value (ids::ceilingId);
     const int steps = history.undoSteps();
-    const auto from = line.handleCentre();
+    const auto from = handlePoint();
     REQUIRE (line.isShowing());
     REQUIRE (bodyOf (host).getComponentAt (bodyOf (host).getLocalPoint (&line, from.roundToInt())) == &line);
     const auto to = from.translated (0.0f, 40.0f);
@@ -753,6 +781,13 @@ TEST_CASE ("Dragging the Ceiling Line sets the Ceiling as one undo step, and a d
     line.mouseUp (harness::mouseEvent (line, to, {}, from));
     // Down is quieter.
     CHECK (host.value (ids::ceilingId) < before);
+    if (scale >= 0)
+    {
+        auto& out = bodyOf (host).outputMeter();
+        const auto range = out.config().highDb - out.config().lowDb;
+        const auto expected = std::max (line.getMinimum(), before - range * (to.y - from.y) / out.barsArea().getHeight());
+        CHECK_THAT (host.value (ids::ceilingId), WithinAbs (expected, 0.05));
+    }
     CHECK (history.undoSteps() == steps + 1);
     REQUIRE (history.canUndo());
     history.undo();
@@ -761,76 +796,11 @@ TEST_CASE ("Dragging the Ceiling Line sets the Ceiling as one undo step, and a d
     host.set (ids::ceilingId, -6.0f);
     REQUIRE (host.value (ids::ceilingId) != before);
     // The second press of a double-click.
-    const auto handle = line.handleCentre();
+    const auto handle = handlePoint();
     line.mouseDown (harness::mouseEvent (line, handle, juce::ModifierKeys::leftButtonModifier, handle, 2));
     line.mouseUp (harness::mouseEvent (line, handle, {}, handle, 2));
     CHECK_THAT (host.value (ids::ceilingId), WithinAbs (before, 1.0e-4));
 }
-
-TEST_CASE ("Match explains both gain limits, exact alignment and a partial correction")
-{
-    using plugkit::ui::planMatch;
-    using State = plugkit::ui::MatchPlan::State;
-    CHECK (planMatch (-14, -14, 3).state == State::aligned);
-    CHECK (planMatch (-14, -12, 0).state == State::atMinimum);
-    CHECK (planMatch (-14, -16, 24).state == State::atMaximum);
-    const auto clipped = planMatch (-14, -17, 23);
-    CHECK (clipped.state == State::ready);
-    CHECK (clipped.limited);
-    CHECK_THAT (clipped.gainDb, WithinAbs (24, 1.0e-6));
-    CHECK (plugkit::ui::matchHelp (clipped).contains ("(limit)"));
-    const auto regular = planMatch (-14, -17, 3);
-    CHECK_FALSE (regular.limited);
-    CHECK_THAT (regular.gainDb, WithinAbs (6, 1.0e-6));
-}
-
-TEST_CASE ("A Match blocked at minimum Gain keeps the loudest reading and history")
-{
-    Editor host;
-    auto& body = bodyOf (host);
-    showLoudness (host);
-    host.set (ids::targetId, static_cast<float> (limiter1::Target::broadcast));
-    playBeat (host, 3.5);
-    host.settleUntil ([&] { return staple::helpTextOf (body.matchButton()).contains ("minimum"); });
-    CHECK_FALSE (body.matchButton().isEnabled());
-    const auto steps = host.processor.session().editHistory().undoSteps();
-    REQUIRE (host.processor.matchPlan().state == plugkit::ui::MatchPlan::State::atMinimum);
-    host.processor.match();
-    CHECK (host.processor.matchPlan().state == plugkit::ui::MatchPlan::State::atMinimum);
-    CHECK (host.processor.session().editHistory().undoSteps() == steps);
-}
-
-TEST_CASE ("Match sets Gain so the loudness meets the Target, as one undo step")
-{
-    Editor host;
-    auto& body = bodyOf (host);
-    showLoudness (host);
-    host.set (ids::targetId, static_cast<float> (limiter1::Target::loudMaster));
-    playBeat (host, 3.5);
-    const float before = host.value (ids::gainId);
-    const int steps = host.processor.session().editHistory().undoSteps();
-    host.settleUntil ([&] { return body.matchButton().isEnabled(); });
-    REQUIRE (body.matchButton().isEnabled());
-    const auto duration = body.loudnessMeter().reading().seconds;
-    host.processor.session().setView (plugkit::ui::Session::View::compact);
-    REQUIRE (host.settleUntil ([&] { return body.isCompact(); }));
-    REQUIRE (body.matchButton().isShowing());
-    CHECK (body.matchButton().isEnabled());
-    CHECK (juce::exactlyEqual (duration, body.loudnessMeter().reading().seconds));
-    CHECK (staple::helpTextOf (body.matchButton()).contains ("Loudest short-term"));
-    body.matchButton().grabKeyboardFocus();
-    REQUIRE (host.settleUntil ([&] { return body.matchButton().hasKeyboardFocus (true); }));
-    click (body.matchButton());
-    CHECK (host.processor.matchPlan().state == plugkit::ui::MatchPlan::State::noReading);
-    CHECK_FALSE (body.matchButton().isEnabled());
-    CHECK (body.loudnessMeter().matchPreview().contains ("full pass"));
-    CHECK (staple::helpTextOf (body.targetChip()).contains ("Integrated"));
-    CHECK (body.targetChip().hasKeyboardFocus (true));
-    host.settle();
-    CHECK (host.value (ids::gainId) > before);
-    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
-}
-
 
 namespace
 {
@@ -839,8 +809,8 @@ void checkStrip (limiter1::Strip& strip)
 {
     auto& gain = strip.gain();
     const int nameTop = gain.getY() + gain.labelTop();
-    const std::vector<juce::Component*> row { strip.knob (ids::lookaheadId), strip.knob (ids::transientLinkId), &gain,
-                                              strip.knob (ids::inflateEffectId), strip.knob (ids::clipId) };
+    const std::vector<juce::Component*> row { strip.knob (ids::transientLinkId), strip.knob (ids::attackId), &gain,
+                                              strip.knob (ids::releaseId), strip.knob (ids::inflateEffectId) };
     std::vector<juce::Rectangle<int>> dials;
     for (auto* c : row)
     {
@@ -862,42 +832,23 @@ void checkStrip (limiter1::Strip& strip)
     CHECK (dials[1].getWidth() > dials[0].getWidth());
     CHECK (dials[1].getWidth() == dials[3].getWidth());
     CHECK (dials[0].getWidth() == dials[4].getWidth());
-    const auto chevron = strip.timingButton().getBounds().getCentre();
-    CHECK (chevron.getX() < dials.front().getCentreX());
-    CHECK (chevron.getY() < dials.front().getCentreY());
-    CHECK (strip.getComponentAt (chevron) == &strip.timingButton());
-    CHECK (strip.getLocalBounds().contains (strip.timingButton().getBounds()));
-    auto& attack = *strip.knob (ids::attackId);
-    auto& release = *strip.knob (ids::releaseId);
+    auto* clip = gain.satellite();
+    REQUIRE (clip != nullptr);
+    REQUIRE (clip->isShowing());
+    const auto clipCentre = strip.getLocalPoint (clip, clip->getFaceCentre().roundToInt());
+    CHECK (clipCentre.x > dials[2].getCentreX());
+    CHECK (clipCentre.y < dials[2].getCentreY());
+    CHECK (strip.getComponentAt (clipCentre) == clip);
     auto& automatic = strip.autoReleaseButton();
-    CHECK_FALSE (attack.isShowing());
-    CHECK_FALSE (release.isShowing());
-    CHECK_FALSE (automatic.isShowing());
-    strip.setTimingOpen (true);
-    REQUIRE (attack.isShowing());
-    REQUIRE (release.isShowing());
     REQUIRE (automatic.isShowing());
-    auto* panel = dynamic_cast<staple::SlideOutPanel*> (release.getParentComponent());
-    REQUIRE (panel != nullptr);
-    CHECK_FALSE (panel->hasThreshold());
-    CHECK (panel->getParentComponent() == &strip);
-    CHECK (strip.getLocalBounds().contains (panel->getBounds()));
-    CHECK (panel->getRight() < row.front()->getX());
-    CHECK (gain.getBounds().getCentreX() == strip.getWidth() / 2);
-    CHECK (panel->getLocalBounds().contains (attack.getBounds()));
-    CHECK (panel->getLocalBounds().contains (release.getBounds()));
-    CHECK (panel->getLocalBounds().contains (automatic.getBounds()));
-    CHECK (attack.getRight() <= release.getX());
-    CHECK (automatic.getX() > release.getBounds().getCentreX());
-    CHECK (automatic.getBottom() < release.getBounds().getCentreY());
-    CHECK (attack.getExplicitFocusOrder() < release.getExplicitFocusOrder());
-    CHECK (release.getExplicitFocusOrder() < automatic.getExplicitFocusOrder());
-    strip.setTimingOpen (false);
-    CHECK_FALSE (attack.isShowing());
+    const auto corner = strip.getLocalPoint (&automatic, automatic.getLocalBounds().getCentre());
+    CHECK (corner.x > dials[3].getCentreX());
+    CHECK (corner.y < dials[3].getCentreY());
+    CHECK (strip.getComponentAt (corner) == &automatic);
 }
 } // namespace
 
-TEST_CASE ("The Full view keeps Gain centred between Lookahead, Link, Inflate and Clip with Ceiling on the graph")
+TEST_CASE ("The Full view keeps Gain centred between Link, Attack, Release and Inflate with Clip on Gain")
 {
     Editor host;
     auto& body = bodyOf (host);
@@ -960,41 +911,33 @@ TEST_CASE ("Mono shows one bar per meter and disables both Link edits until ster
     }
 }
 
-TEST_CASE ("Timing drawer can be opened, edited and closed from the keyboard without changing Gain")
+TEST_CASE ("Clip can be adjusted and undone independently of Gain in either view")
 {
     Editor host;
-    host.settle();
+    if (GENERATE (false, true))
+    {
+        host.processor.session().setView (plugkit::ui::Session::View::compact);
+        REQUIRE (host.settleUntil ([&] { return bodyOf (host).isCompact(); }));
+    }
     auto& strip = bodyOf (host).strip();
-    auto& button = strip.timingButton();
-    auto& attack = strip.knob (ids::attackId)->knob();
-    auto& release = strip.knob (ids::releaseId)->knob();
-    const auto wheel = strip.gain().getBounds();
-    const auto before = host.value (ids::attackId);
-    const auto steps = host.processor.session().editHistory().undoSteps();
-    button.grabKeyboardFocus();
-    REQUIRE (button.hasKeyboardFocus (false));
-    host.press (juce::KeyPress (juce::KeyPress::returnKey));
-    REQUIRE (host.settleUntil ([&] { return strip.timingOpen(); }));
-    host.settleAnimations();
-    CHECK (strip.gain().getBounds() == wheel);
-    CHECK (host.processor.session().editHistory().undoSteps() == steps);
+    auto* clip = strip.gain().satellite();
+    REQUIRE (clip != nullptr);
+    const auto centre = strip.getLocalPoint (clip, clip->getFaceCentre().roundToInt());
+    REQUIRE (strip.getComponentAt (centre) == clip);
+    const auto gain = host.value (ids::gainId);
+    auto& history = host.processor.session().editHistory();
+    const auto steps = history.undoSteps();
+    strip.gain().knob().grabKeyboardFocus();
     host.press (juce::KeyPress (juce::KeyPress::tabKey));
-    REQUIRE (attack.hasKeyboardFocus (false));
+    REQUIRE (clip->hasKeyboardFocus (false));
     host.press (juce::KeyPress (juce::KeyPress::upKey));
-    CHECK (host.value (ids::attackId) > before);
-    host.press (juce::KeyPress (juce::KeyPress::tabKey));
-    REQUIRE (release.hasKeyboardFocus (false));
-    host.press (juce::KeyPress (juce::KeyPress::tabKey));
-    REQUIRE (strip.autoReleaseButton().hasKeyboardFocus (false));
-    host.press (juce::KeyPress (juce::KeyPress::escapeKey));
-    host.settleAnimations();
-    CHECK (button.hasKeyboardFocus (false));
-    CHECK_FALSE (strip.timingOpen());
-    CHECK_FALSE (attack.isShowing());
-    CHECK (host.processor.session().editHistory().undoSteps() == steps + 1);
-    host.processor.session().editHistory().undo();
+    CHECK (host.value (ids::clipId) > 0);
+    CHECK (juce::approximatelyEqual (host.value (ids::gainId), gain));
+    CHECK (history.undoSteps() == steps + 1);
+    history.undo();
     host.settle();
-    CHECK (juce::approximatelyEqual (host.value (ids::attackId), before));
+    CHECK (strip.gain().satelliteValueText().isEmpty());
+    CHECK (strip.gain().satellite()->spokenValue (0.0) == "Off");
 }
 
 TEST_CASE ("Compact places the shared Gain beside the display and preserves all three peak holds")
@@ -1013,7 +956,6 @@ TEST_CASE ("Compact places the shared Gain beside the display and preserves all 
     REQUIRE (host.settleUntil ([&] { return gr.heldDb() > 0.5 && out.heldDb() > -12.0; }));
     const auto drive = in.heldDb(), reduction = gr.heldDb(), peak = out.heldDb();
     const auto steps = host.processor.session().editHistory().undoSteps();
-    strip.setTimingOpen (true);
     REQUIRE (strip.knob (ids::attackId)->isShowing());
     host.processor.session().setView (plugkit::ui::Session::View::compact);
     REQUIRE (host.settleUntil ([&] { return body.isCompact(); }));
@@ -1027,11 +969,11 @@ TEST_CASE ("Compact places the shared Gain beside the display and preserves all 
     CHECK (host.findAll<plugkit::ui::LoudnessPanel>().size() == 1);
     CHECK (strip.gain().isShowing());
     CHECK (strip.getLocalBounds().contains (strip.gain().getBounds()));
-    CHECK_FALSE (strip.timingOpen());
-    CHECK_FALSE (strip.timingButton().isShowing());
+    CHECK (strip.gain().satellite()->isShowing());
+    CHECK_FALSE (strip.autoReleaseButton().isShowing());
     CHECK_FALSE (strip.releaseLinkRing().isShowing());
     CHECK_FALSE (strip.curveRing().isShowing());
-    for (auto id : { ids::lookaheadId, ids::transientLinkId, ids::inflateEffectId, ids::clipId, ids::attackId, ids::releaseId })
+    for (auto id : { ids::transientLinkId, ids::inflateEffectId, ids::attackId, ids::releaseId })
         CHECK_FALSE (strip.knob (id)->isShowing());
 
     int right = 0;
@@ -1062,8 +1004,7 @@ TEST_CASE ("Compact places the shared Gain beside the display and preserves all 
     CHECK_THAT (display.vuMeter().referenceDb(), WithinAbs (-18.0, 1.0e-3));
     CHECK (out.heldDb() < peak);
     CHECK (juce::exactlyEqual (gr.heldDb(), reduction));
-    CHECK (strip.knob (ids::clipId)->isShowing());
-    CHECK_FALSE (strip.timingOpen());
+    CHECK (strip.gain().satellite()->isShowing());
     CHECK (host.processor.session().editHistory().undoSteps() == steps);
 }
 
@@ -1077,10 +1018,10 @@ TEST_CASE ("The strip's knobs, rings, readings, ranges and defaults are the spec
         const char* label;
         double low, high, byDefault;
     };
-    for (const auto& row : { Row { ids::lookaheadId, "Lookahead", 0.0, 5.0, 1.0 }, Row { ids::attackId, "Attack", 0.0, 10.0, 2.0 },
+    for (const auto& row : { Row { ids::lookaheadId, "", 0.0, 5.0, 1.0 }, Row { ids::attackId, "Attack", 0.0, 10.0, 2.0 },
                              Row { ids::releaseId, "Release", 1.0, 1000.0, 200.0 }, Row { ids::transientLinkId, "Link", 0.0, 100.0, 100.0 },
                              Row { ids::releaseLinkId, "", 0.0, 100.0, 100.0 }, Row { ids::inflateEffectId, "Inflate", 0.0, 100.0, 0.0 },
-                             Row { ids::inflateCurveId, "", -50.0, 50.0, 0.0 }, Row { ids::clipId, "Clip", 0.0, 6.0, 0.0 } })
+                             Row { ids::inflateCurveId, "", -50.0, 50.0, 0.0 }, Row { ids::clipId, "", 0.0, 6.0, 0.0 } })
     {
         CAPTURE (row.id);
         auto& p = *host.processor.parameterState().getParameter (row.id);
@@ -1091,7 +1032,8 @@ TEST_CASE ("The strip's knobs, rings, readings, ranges and defaults are the spec
         if (juce::String (row.label).isNotEmpty())
             CHECK (strip.knob (row.id)->labelText() == row.label);
     }
-    CHECK (strip.knob (ids::clipId)->valueText() == "Off");
+    CHECK (strip.gain().satelliteValueText().isEmpty());
+    CHECK (strip.gain().satellite()->spokenValue (0.0) == "Off");
     CHECK_THAT (strip.releaseLinkRing().getValue(), WithinAbs (100.0, 1.0e-3));
     CHECK_THAT (strip.curveRing().getValue(), WithinAbs (0.0, 1.0e-3));
     CHECK (strip.autoReleaseButton().getToggleState());
@@ -1156,7 +1098,7 @@ TEST_CASE ("Picking a Style in the footer sets its own Attack and Release with i
     Editor host;
     auto& style = footerOf (host).styleSelector();
     auto& history = host.processor.session().editHistory();
-    CHECK (style.getLabel().isEmpty());
+    CHECK (style.getLabel() == "Style");
     CHECK (style.chip().getButtonText() == "Transparent");
     host.set (ids::attackId, 8.0f);
     host.set (ids::releaseId, 700.0f);
@@ -1253,18 +1195,19 @@ TEST_CASE ("Tab follows the wheel, display and meters in their Full and Compact 
     auto& display = body.display();
     auto& strip = body.fullStrip();
     const auto order = [] (juce::Component& c) { return c.getExplicitFocusOrder(); };
-    CHECK (order (display.unityButton()) < order (display.deltaButton()));
+    CHECK (order (footerOf (host).inputReadout()) < order (display.deltaButton()));
     CHECK (order (display.deltaButton()) < order (display.displayButton()));
-    CHECK (order (display.views()) < order (display.ceilingLine()));
+    CHECK (order (body.outputMeter()) < order (display.ceilingLine()));
     const auto tab = strip.tabOrder();
     for (size_t i = 0; i + 1 < tab.size(); ++i)
     {
         CAPTURE (i, tab[i]->getTitle());
         CHECK (order (*tab[i]) < order (*tab[i + 1]));
     }
-    const std::vector<juce::Component*> expected { &strip.timingButton(), &strip.knob (ids::lookaheadId)->knob(),
-                                                  &strip.knob (ids::transientLinkId)->knob(), &strip.releaseLinkRing(), &strip.gain().knob(),
-                                                  &strip.knob (ids::inflateEffectId)->knob(), &strip.curveRing(), &strip.knob (ids::clipId)->knob() };
+    const std::vector<juce::Component*> expected { &strip.knob (ids::transientLinkId)->knob(), &strip.releaseLinkRing(),
+                                                  &strip.knob (ids::attackId)->knob(), &strip.gain().knob(), strip.gain().satellite(),
+                                                  &strip.knob (ids::releaseId)->knob(), &strip.autoReleaseButton(),
+                                                  &strip.knob (ids::inflateEffectId)->knob(), &strip.curveRing() };
     CHECK (tab == expected);
     CHECK (order (body.inputMeter()) < order (display));
     CHECK (order (display) < order (strip));
@@ -1276,7 +1219,9 @@ TEST_CASE ("Tab follows the wheel, display and meters in their Full and Compact 
     CHECK (order (body.inputMeter()) < order (strip));
     CHECK (order (strip) < order (display));
     CHECK (order (display) < order (body.gainReductionMeter()));
-    REQUIRE (strip.tabOrder().size() == 1);
+    REQUIRE (strip.tabOrder().size() == 2);
+    CHECK (strip.tabOrder().back() == strip.gain().satellite());
+    CHECK (order (body.outputMeter()) < order (display.ceilingLine()));
     CHECK (strip.tabOrder().front() == &strip.gain().knob());
 }
 
@@ -1300,7 +1245,11 @@ TEST_CASE ("Display groups checked history and OUT scale choices without moving 
     const auto freeze = action ("Off", false);
     REQUIRE (freeze);
     freeze();
-    CHECK (button.getButtonText() == "Scroll Off");
+    REQUIRE (action ("Off", true));
+    REQUIRE (host.settleUntil ([&] { return display.graph().getDescription().contains ("History speed is Off"); }));
+    CHECK (button.getButtonText() == "Display");
+    CHECK (button.getDescription().contains ("Off"));
+    CHECK (staple::helpAt (&display.graph()).text.contains ("Off"));
     CHECK (button.getBounds() == bounds);
     const auto resume = action ("Fast", false);
     REQUIRE (resume);
@@ -1318,10 +1267,14 @@ TEST_CASE ("Display groups checked history and OUT scale choices without moving 
         CHECK (bodyOf (host).outputMeter().config().labelOffsetDb == 14);
     }
     display.setView (0);
-    CHECK (button.getButtonText() == "Scroll Off");
+    CHECK (button.getButtonText() == "Display");
+    CHECK (button.getDescription().contains ("Off"));
+    CHECK (staple::helpAt (&display.graph()).text.contains ("Off"));
     resume();
     CHECK (button.getButtonText() == "Display");
     CHECK (display.graph().speed() == plugkit::ui::PeakHistoryGraph::Speed::fast);
+    CHECK_FALSE (staple::helpAt (&display.graph()).text.contains ("Off"));
+    REQUIRE (host.settleUntil ([&] { return ! display.graph().getDescription().contains ("History speed is Off"); }));
 }
 
 TEST_CASE ("Snapshots: the Full view at its default size, its narrowest and the artboard's 1200 x 812, with the Loudness Panel and in Delta, then the Compact view with each of its meters, limiting a beat")
@@ -1339,9 +1292,6 @@ TEST_CASE ("Snapshots: the Full view at its default size, its narrowest and the 
         editorOf (host).setSize (window.minimum.x, window.minimum.y);
         playBeat (host, 1.04);
         writeShot (host, "full-narrow");
-        body.strip().setTimingOpen (true);
-        writeShot (host, "timing-narrow");
-        body.strip().setTimingOpen (false);
         editorOf (host).setSize (1200, 812);
         playBeat (host, 1.04);
         writeShot (host, "full-1200");

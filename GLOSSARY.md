@@ -10,16 +10,19 @@ limiter1's own terms. The terms it shares with every plugin on plugkit (Engine, 
 - **User Preset**: a Preset the user saved, in Documents/limiter1/Presets.
 - **DRIVE** shows the stereo peak in dBFS after input trim, DC filtering and Gain, before limiting. It is time-aligned with OUT. Click it or press Space with focus to reset its peak hold.
 - **Gain**: how much louder limiter1 drives the input into the limiter, 0 to +24 dB.
-- **Ceiling**: the highest peak out, -12 to 0 dB: in dBTP with True Peak on, dBFS with it off. Drag the line in Level, or drag or click the value in any display.
-- **Target**: a loudness to aim for (Streaming -14, Apple Music -16, Podcast -16, Broadcast -23, Loud master -9 LUFS) or Off, picked on the Target chip under the Loudness Panel ("-14 (Strm)"). The panel's number and bars take their colour from it.
-- **Match** adjusts Gain once using the difference between Target and the loudest three-second window since Restart. Unity, Delta and bypass hold measurement and disable Match. Match also requires full Mix and Auto Gain off. A Gain change through Match restarts measurement. Resume if paused and play the full programme to verify Integrated.
-- **Auto Gain** offsets the drive on the processed path before Mix. Unity measures loudness for monitoring after the final peak catch.
+- **Ceiling**: the highest peak out, -12 to 0 dB: in dBTP with True Peak on, dBFS with it off. Drag the line in Level or the marker on OUT in any display. Click the value below GR and OUT to type.
+- **Target** compares Integrated with a preset or custom reference in LUFS. Dragging the line changes only the reference. Off hides the comparison.
+- **Integrated** measures the programme since Restart. The graph shows the last 30 seconds of Short Term (3 s) and optionally Momentary (400 ms).
+- **Unity (=)** in Out reduces louder playback for comparison after the final peak catch. An equals sign beside Out indicates that Unity is active.
+- **Delta (Δ)** beside In plays the difference between the reference and the processed signal.
 - **Unity and Delta** affect live playback, including real-time recording. Host-flagged offline renders omit both from the first sample while preserving the listening choices and measurement hold. Turn both off before real-time export or when unsure how the host renders.
 - **Loudness** shares a display with Level and VU. The session remembers the selected display and the 0 VU reference.
 - **Max true peak** measures the programme since Restart, independently of the resettable OUT reading. Unity, Delta and bypass hold it.
 - **Range** measures loudness variation in LU and stays blank until two windows qualify.
 - **VU** displays the average output with one needle per channel. The calibration menu sets the sine peak level corresponding to 0 VU.
-- **Timing** is the inline drawer to the left of Lookahead. Its double chevron reveals Attack, Release and Auto Release. Release sets the base time when Auto is on.
-- **Quality** groups True Peak, DC Filter, Oversampling and Dither. Its latency reading includes Lookahead and reflects the current sample rate.
+- **Attack and Release** flank Gain in Full. Release sets the base time when Auto is on.
+- **Clip** is the small dial on Gain. Zero switches clipping off.
+- **Display** sets the OUT scale across views. In Level, choose a history speed or Off to freeze the graph. In Loudness, show or hide Momentary. VU calibration and the Loudness target stay in their own views.
+- **Quality** groups Lookahead, True Peak, DC Filter, Oversampling and Dither. Its latency reading includes Lookahead and reflects the current sample rate.
 - **Link** sets transient linking. The outer ring sets Release Link.
-- **Compact** places Gain beside DRIVE. Level, VU, Loudness, Ceiling and the vertical meters remain available. Switch to Full to adjust Lookahead, Timing, Link, Inflate or Clip.
+- **Compact** places Gain beside DRIVE. Level, VU, Loudness, Ceiling and the vertical meters remain available. Clip stays on Gain. Switch to Full for Link, Attack, Release and Inflate.

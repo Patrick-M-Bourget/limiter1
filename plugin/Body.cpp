@@ -2,7 +2,6 @@
 
 #include "Parameters.h"
 #include "plugkit/ui/LimiterMeterLayout.h"
-#include "plugkit/ui/LoudnessTargetText.h"
 #include "plugkit/ui/staple/Help.h"
 
 namespace limiter1
@@ -28,15 +27,14 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
       processor (p),
       peaks (history, &LevelRecord::leftOutputDb, &LevelRecord::rightOutputDb, &LevelRecord::leftInputDb, &LevelRecord::rightInputDb,
              p, *p.parameterState().getRawParameterValue (ids::globalBypassId), &LevelRecord::gainReductionDb),
-      loudness (p, { .orientation = plugkit::ui::LoudnessPanel::Orientation::lying,
-                       .targetShortName = [&p] { return juce::String (infoOf (p.heldSettings().target).shortName); } }),
+      loudness (p),
       picture (peaks, parameter (ids::ceilingId),
                { [&p] { return p.unityOn(); }, [&p] { return p.deltaOn(); }, [&p] { return p.getMainBusNumOutputChannels() == 1; },
                  [&p] (bool on) { p.setUnity (on); }, [&p] (bool on) { p.setDelta (on); } }, &loudness),
       gainReduction (history, { &LevelRecord::gainReductionDb }, "Gain Reduction", meters::reductionConfig (Orientation::standing)),
       input (history, { &LevelRecord::leftInputDb, &LevelRecord::rightInputDb }, "Drive", meters::inputConfig()),
       output ("Output", outputConfig (p)),
-      target (*p.parameterState().getParameter (ids::targetId), p.session().editHistory(), plugkit::ui::loudnessTargetLabels()),
+      target (loudness, parameter (ids::targetId), parameter (ids::customTargetId), p.session().editHistory()),
       controls (stripParameters(), picture.ceilingLine())
 {
     setName ("Body");
@@ -47,10 +45,7 @@ Body::Body (PluginProcessor& p, plugkit::ui::LevelHistory<LevelRecord>& history)
                                 static_cast<juce::Component*> (&outputLabel), static_cast<juce::Component*> (&controls) })
         addAndMakeVisible (*c);
 
-    loudness.setTargetChip (&target);
-    match.setCompact (std::nullopt);
-    match.onClick = [this] { if (processor.match()) loudness.matchApplied(); };
-    loudness.setAccessory (&match);
+    loudness.onMomentaryChanged = [this] (bool show) { processor.setShowMomentary (show); };
     picture.onViewChanged = [this] (int view) { processor.setMeterView (view); };
     picture.vuMeter().onReferenceChanged = [this] (int index) { processor.setVuReference (index); };
 
@@ -66,9 +61,9 @@ Body::~Body() = default;
 
 Strip::Parameters Body::stripParameters()
 {
-    return { parameter (ids::gainId), parameter (ids::ceilingId), parameter (ids::lookaheadId), parameter (ids::attackId),
+    return { parameter (ids::gainId), parameter (ids::ceilingId), parameter (ids::attackId),
              parameter (ids::releaseId), parameter (ids::transientLinkId), parameter (ids::releaseLinkId), parameter (ids::inflateEffectId),
-             parameter (ids::inflateCurveId), parameter (ids::clipId), parameter (ids::autoReleaseId), parameter (ids::truePeakId),
+             parameter (ids::inflateCurveId), parameter (ids::clipId), parameter (ids::autoReleaseId),
              dynamic_cast<juce::AudioParameterChoice&> (parameter (ids::styleId)) };
 }
 
@@ -94,8 +89,8 @@ void Body::setCompact (bool compact)
 void Body::tick (double)
 {
     picture.setView (processor.meterView());
+    loudness.setShowMomentary (processor.showsMomentary());
     picture.vuMeter().setReferenceIndex (processor.vuReference());
-    loudness.setMatchPlan (processor.matchPlan());
     picture.ceilingLine().setTruePeak (processor.heldSettings().truePeak);
     const auto reading = processor.readLoudness();
     const bool mono = processor.getMainBusNumOutputChannels() == 1;
@@ -103,7 +98,7 @@ void Body::tick (double)
     input.setMono (mono);
     output.setMono (mono);
     picture.vuMeter().setLevels (processor.vuLevels(), mono);
-    picture.setLoudness (reading.shortTerm, reading.integrated, processor.loudnessPaused());
+    picture.setLoudness (reading.shortTerm, reading.integrated, processor.loudnessPaused(), processor.measuringMonitor());
     picture.setGainReduction (gainReduction.shownDb (0));
 }
 

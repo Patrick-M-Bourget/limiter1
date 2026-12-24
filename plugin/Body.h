@@ -11,8 +11,7 @@
 #include "plugkit/ui/LoudnessPanel.h"
 #include "plugkit/ui/MeterLabel.h"
 #include "plugkit/ui/PeakMeter.h"
-#include "plugkit/ui/staple/controls/ChoiceChip.h"
-#include "plugkit/ui/staple/controls/PillButton.h"
+#include "plugkit/ui/LoudnessTargetText.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -37,13 +36,13 @@ public:
     plugkit::ui::PeakMeter& inputMeter() { return input; }
     plugkit::ui::PeakMeter& outputMeter() { return output; }
     plugkit::ui::LoudnessPanel& loudnessMeter() { return loudness; }
-    staple::ChoiceChip& targetChip() { return target; }
-    staple::PillButton& matchButton() { return match; }
+    staple::ChoiceChip& targetChip() { return target.chip; }
+    staple::TextChip& customTargetButton() { return target.numeric; }
     Strip& fullStrip() { return controls; }
     Strip& strip() { return controls; }
 
 private:
-    // Follow the processor's live readings, Match availability and saved meter preferences.
+    // Follow the processor's live readings and saved meter preferences.
     void tick (double seconds) override;
     juce::RangedAudioParameter& parameter (const juce::String& id);
 
@@ -57,8 +56,7 @@ private:
     plugkit::ui::MeterLabel inputLabel { "Drive" };
     plugkit::ui::PeakMeter output;
     plugkit::ui::MeterLabel outputLabel { "Out" };
-    staple::ChoiceChip target;
-    staple::PillButton match { "Match" };
+    plugkit::ui::LoudnessTargetBinding target;
     Strip::Parameters stripParameters();
     Strip controls;
     bool compactShown = false;

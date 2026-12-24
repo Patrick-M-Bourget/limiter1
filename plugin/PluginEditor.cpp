@@ -2,36 +2,22 @@
 
 #include "Parameters.h"
 #include "plugkit/ui/LimiterFooter.h"
-#include "plugkit/ui/ValueText.h"
-#include "plugkit/ui/staple/Tokens.h"
-
-#include <algorithm>
-#include <array>
-#include <vector>
-#include <cmath>
 
 namespace limiter1
 {
 
 namespace
 {
-plugkit::ui::OutputPopover::Options outputPopoverOptions()
-{
-    plugkit::ui::OutputPopover::Options options;
-    options.autoGainTooltip = "Compensate for the Gain wheel on the processed path before Mix and the final peak catch.";
-    return options;
-}
-
 plugkit::ui::PluginFooter::Config footerConfig (PluginProcessor& p)
 {
-    const auto* drive = p.parameterState().getRawParameterValue (parameters::gainId);
-    return plugkit::ui::PluginFooter::Config::standardOutput (p.parameterState(), parameters::globalBypassId, outputPopoverOptions(),
-                                                              [drive] { return -drive->load(); });
+    plugkit::ui::OutputPopover::Options options;
+    options.ids = plugkit::ui::OutputParameterIds::withoutAutoGain();
+    return plugkit::ui::PluginFooter::Config::standardOutput (p.parameterState(), parameters::globalBypassId, options);
 }
 } // namespace
 
 Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.session(), footerConfig (p)),
-      style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "",
+      style (*p.parameterState().getParameter (parameters::styleId), p.session().editHistory(), "Style",
              plugkit::ui::FooterSelector::presetChoice ({ .choose = [&p] (int i) { p.chooseStyle (static_cast<Style> (i)); } })),
       qualityCard ({ *p.parameterState().getParameter (parameters::truePeakId),
                      *p.parameterState().getParameter (parameters::oversamplingId),
@@ -41,26 +27,14 @@ Footer::Footer (PluginProcessor& p) : PluginFooter (p, p.parameterState(), p.ses
                      p.parameterState().getParameter (parameters::lookaheadId), [&p] { return p.getSampleRate(); } },
                    p.session().editHistory())
 {
-    plugkit::ui::limiterFooter::mountSettings (*this, quality, qualityCard, style);
+    plugkit::ui::limiterFooter::mountSettings (*this, qualityCard, style);
     refresh();
-}
-
-std::vector<juce::Component*> Footer::items()
-{
-    std::vector<juce::Component*> visible;
-    for (auto* item : getChildren())
-        if (item->isVisible() && item->getExplicitFocusOrder() > 0)
-            visible.push_back (item);
-    std::sort (visible.begin(), visible.end(), [] (auto* a, auto* b) {
-        return a->getExplicitFocusOrder() < b->getExplicitFocusOrder();
-    });
-    return visible;
 }
 
 bool Footer::tickItems (const Reading& reading)
 {
-    quality.setNotApplied (reading.notApplied);
-    return qualityCard.updateReadout (quality);
+    qualityReadout().setNotApplied (reading.notApplied);
+    return false;
 }
 
 PluginEditor::PluginEditor (PluginProcessor& p)

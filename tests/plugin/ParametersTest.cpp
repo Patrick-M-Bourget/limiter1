@@ -4,6 +4,7 @@
 
 #include "Parameters.h"
 #include "TemporaryProcessor.h"
+#include "plugkit/ui/LoudnessTargetText.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -39,6 +40,7 @@ TEST_CASE ("Every control the spec lists is a host parameter, with the spec's ra
     };
     for (const auto& [id, low, high, fallback] : { Expected { ids::gainId, 0.0f, 24.0f, 0.0f },
                                                    Expected { ids::ceilingId, -12.0f, 0.0f, -1.0f },
+                                                   Expected { ids::customTargetId, -36.0f, -5.0f, -14.0f },
                                                    Expected { ids::attackId, 0.0f, 10.0f, 2.0f },
                                                    Expected { ids::releaseId, 1.0f, 1000.0f, 200.0f },
                                                    Expected { ids::transientLinkId, 0.0f, 100.0f, 100.0f },
@@ -68,7 +70,7 @@ TEST_CASE ("Every control the spec lists is a host parameter, with the spec's ra
         CAPTURE (id);
         CHECK (all.count (id) == 1);
     }
-    CHECK (all.count (ids::autoGainId) == 1);
+    CHECK (all.count ("auto_gain") == 0);
     const auto settings = processor.heldSettings();
     CHECK (settings.style == limiter1::Style::transparent);
     CHECK (settings.target == limiter1::Target::streaming);
@@ -125,4 +127,75 @@ TEST_CASE ("Unity and Delta are not host parameters, start off and are not saved
     restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
     CHECK_FALSE (restored.heldSettings().unity);
     CHECK_FALSE (restored.heldSettings().delta);
+}
+
+TEST_CASE ("Dragging and typing a custom loudness reference leave processing unchanged and recall in the session")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    host::TemporaryProcessor processor;
+    auto& history = processor.session().editHistory();
+    auto& params = processor.parameterState();
+    plugkit::ui::LoudnessPanel panel (processor);
+    plugkit::ui::LoudnessTargetBinding controls (panel, *params.getParameter (ids::targetId),
+                                               *params.getParameter (ids::customTargetId), history);
+    panel.setSize (520, 240);
+    const auto initial = processor.heldSettings();
+    const int steps = history.undoSteps();
+    panel.onTargetDrag (-19.73);
+    CHECK (processor.heldSettings().target == limiter1::Target::custom);
+    CHECK_THAT (processor.loudnessTargetLufs(), WithinAbs (-19.7, 0.0001));
+    CHECK (history.undoSteps() == steps + 1);
+    history.undo();
+    CHECK (processor.heldSettings().target == initial.target);
+    CHECK_THAT (processor.heldSettings().customTarget, WithinAbs (initial.customTarget, 0.0001));
+    CHECK_THAT (processor.loudnessTargetLufs(), WithinAbs (-14.0, 0.0001));
+    history.redo();
+    CHECK (panel.customTarget());
+
+    controls.numeric.onClick();
+    auto* field = dynamic_cast<juce::TextEditor*> (controls.numeric.getChildComponent (0));
+    REQUIRE (field != nullptr);
+    for (const auto* text : { "-14 dB", "-37", "0" })
+    {
+        field->setText (text, false);
+        field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+        REQUIRE (controls.numeric.getChildComponent (0) == field);
+        CHECK_THAT (processor.loudnessTargetLufs(), WithinAbs (-19.7, 0.0001));
+        CHECK (history.undoSteps() == steps + 1);
+    }
+    field->setText ("-15.2 LUFS", false);
+    field->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+    CHECK (controls.numeric.getNumChildComponents() == 0);
+    CHECK (history.undoSteps() == steps + 2);
+    CHECK_THAT (processor.loudnessTargetLufs(), WithinAbs (-15.2, 0.0001));
+    auto expected = initial;
+    expected.target = limiter1::Target::custom;
+    expected.customTarget = processor.loudnessTargetLufs();
+    CHECK (processor.heldSettings() == expected);
+    juce::MemoryBlock state;
+    processor.getStateInformation (state);
+    host::TemporaryProcessor restored;
+    restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+    CHECK_THAT (restored.loudnessTargetLufs(), WithinAbs (-15.2, 0.0001));
+}
+
+TEST_CASE ("Apple Music and Podcast share one reference without overwriting the host selection")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    host::TemporaryProcessor processor;
+    auto& history = processor.session().editHistory();
+    auto& preset = *processor.parameterState().getParameter (ids::targetId);
+    staple::ChoiceChip chip (preset, history, plugkit::ui::loudnessTargetLabels (preset));
+    const int steps = history.undoSteps();
+    for (int index : { 1, 2 })
+    {
+        preset.setValueNotifyingHost (preset.convertTo0to1 (static_cast<float> (index)));
+        chip.refresh();
+        CHECK (chip.getButtonText().contains ("Music / Podcast"));
+        CHECK (chip.choiceConfig().offered() == std::vector<int> { 0, index, 3, 4, 6, 5 });
+        chip.pick (index);
+        CHECK (static_cast<int> (processor.heldSettings().target) == index);
+        CHECK_THAT (processor.loudnessTargetLufs(), WithinAbs (-16.0, 0.0001));
+        CHECK (history.undoSteps() == steps);
+    }
 }
