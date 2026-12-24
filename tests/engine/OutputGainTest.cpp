@@ -125,7 +125,7 @@ TEST_CASE ("Phase Invert flips the output, and Output Pan in L/R turns the far s
     CHECK (right.back() == 0.0f);
 }
 
-TEST_CASE ("Mix blends before the final catch and Auto Gain compensates drive independently of Unity")
+TEST_CASE ("Gain drives only the wet branch and Mix blends before the final catch")
 {
     auto settings = plain();
     settings.inputGainDb = -6.020599913279624;
@@ -140,10 +140,7 @@ TEST_CASE ("Mix blends before the final catch and Auto Gain compensates drive in
     for (double mix : { 0.0, 0.5, 1.0 })
     {
         settings.mix = mix;
-        settings.autoGain = false;
         CHECK_THAT (played(), WithinAbs (0.125 * (1.0 + mix), 1.0e-6));
-        settings.autoGain = true;
-        CHECK_THAT (played(), WithinAbs (0.125, 1.0e-6));
     }
     settings.mix = 0.0;
     settings.inputGainDb = 12.0;

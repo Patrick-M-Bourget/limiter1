@@ -20,7 +20,8 @@ namespace
 {
 
 const juce::Identifier versionProperty { "version" }, advancedProperty { "advanced" }, trayProperty { "tray" },
-    loudnessProperty { "loudness" }, vuProperty { "vu" }, vuReferenceProperty { "vuReferenceIndex" };
+    loudnessProperty { "loudness" }, vuProperty { "vu" }, vuReferenceProperty { "vuReferenceIndex" },
+    momentaryProperty { "showMomentary" };
 const juce::String openText { "open" }, closedText { "closed" }, shownText { "shown" }, hiddenText { "hidden" };
 
 // Brings a saved state, or a Preset, from an older version up to stateVersion, one version at a time.
@@ -35,6 +36,20 @@ void migrate (juce::ValueTree& state)
         state.appendChild (plugkit::ui::ABCompare::initialState(), nullptr);
         state.setProperty (versionProperty, 2, nullptr);
     }
+    if (version < 3)
+    {
+        // Unity is a listening mode. Never map a saved drive offset to it.
+        const auto removeAutoGain = [] (juce::ValueTree snapshot) {
+            for (int i = snapshot.getNumChildren(); --i >= 0;)
+                if (const auto item = snapshot.getChild (i); item.hasType ("PARAM") && item.getProperty ("id").toString() == "auto_gain")
+                    snapshot.removeChild (i, nullptr);
+        };
+        removeAutoGain (state);
+        for (const auto& snapshot : state.getChildWithName (plugkit::ui::ABCompare::stateType))
+            if (snapshot.hasType ("Side") || snapshot.hasType ("LoadedPreset"))
+                removeAutoGain (snapshot);
+        state.setProperty (versionProperty, 3, nullptr);
+    }
 }
 
 // The Factory Presets the plugin bundles (presets/factory). Default is one file named Default; each other is named
@@ -43,7 +58,7 @@ void migrate (juce::ValueTree& state)
 const std::vector<plugkit::ui::PresetLibrary::FactoryPresetInfo>& factoryPresetInfo()
 {
     static const std::vector<plugkit::ui::PresetLibrary::FactoryPresetInfo> info {
-        { "Master", "Streaming", "Try: Releases for streaming; play the loudest part, then Match." },
+        { "Master", "Streaming", "Try: Play the full track and compare Integrated with the streaming target." },
         { "Master", "Apple Music", "Try: Masters for Apple Music's quieter target." },
         { "Master", "Loud master", "Try: Electronic and hip-hop masters that need density." },
         { "Master", "Club", "Try: Club tracks, keeping the kick's punch." },
@@ -52,7 +67,7 @@ const std::vector<plugkit::ui::PresetLibrary::FactoryPresetInfo>& factoryPresetI
         { "Mix bus", "Peak catch", "Try: The last insert on a mix, catching stray peaks." },
         { "Drums", "Drum bus punch", "Try: A drum bus, louder with the hits kept." },
         { "Vocal", "Vocal peak catch", "Try: A lead vocal, after the compressor." },
-        { "Speech", "Podcast", "Try: Podcast voices; play the loudest part, then Match." },
+        { "Speech", "Podcast", "Try: Measure the full episode and compare Integrated with the podcast target." },
         { "Speech", "Broadcast", "Try: TV and radio delivery to EBU R128." },
     };
     return info;
@@ -66,9 +81,8 @@ std::vector<plugkit::ui::PresetLibrary::FactoryPresetData> factoryPresets (const
         factoryPresetInfo());
 }
 
-// listeningOff turns Unity and Delta off: a Preset always loads as it sounds, and a restored session too. Both run the
-// migration, so it turns them off after it.
-plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, std::function<void()> listeningOff)
+// A preset or restored session begins a fresh measurement with monitoring off.
+plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::File presetFolder, std::function<void()> resetMonitoring)
 {
     plugkit::ui::Session::Config config;
     config.productName = "limiter1";
@@ -77,9 +91,9 @@ plugkit::ui::Session::Config sessionConfig (juce::File userSettingsFile, juce::F
     config.presetFileExtension = ".limiter1preset";
     config.factoryPresets = factoryPresets (config.presetFileExtension);
     config.stateVersion = PluginProcessor::stateVersion;
-    config.migrate = [listeningOff = std::move (listeningOff)] (juce::ValueTree& state) {
+    config.migrate = [resetMonitoring = std::move (resetMonitoring)] (juce::ValueTree& state) {
         migrate (state);
-        listeningOff();
+        resetMonitoring();
     };
     config.window = PluginProcessor::window;
     config.compactWindow = PluginProcessor::compactWindow;
@@ -100,6 +114,7 @@ PluginProcessor::PluginProcessor (juce::File userSettingsFile, juce::File preset
       sessionState (*this, parameters, sessionConfig (std::move (userSettingsFile), std::move (presetFolder), [this] {
                         setUnity (false);
                         setDelta (false);
+                        restartLoudness();
                     }))
 {
 }
@@ -113,8 +128,9 @@ void PluginProcessor::prepareToPlay (double sampleRate, int maximumExpectedSampl
     vu.prepare (sampleRate);
     vuOutput.store ({});
     loudness.prepare (sampleRate, channels);
+    passStarted = false;
+    mixedPass.store (false);
     monitorHold.store (false);
-    loudestShortTerm.store (plugkit::loudness::silence);
     publishedSincePrepare = false;
     latency.reportNow (Engine::latencySamplesFor (reader.read(), sampleRate));
 }
@@ -185,14 +201,34 @@ void PluginProcessor::play (juce::AudioBuffer<float>& buffer, bool hostBypassed)
     vuOutput.store (vu.levels(), std::memory_order_relaxed);
     vuFrame.fetch_add (1, std::memory_order_release);
 
-    // Hold the programme (including Match) through monitor and bypass fades.
+    // Hold the programme and its history through monitor and bypass fades.
     const auto request = restartRequested.load();
     const bool restart = request != restartApplied.load();
-    if (restart) loudness.askReset();
-    loudness.setPaused (monitoring || userPaused.load());
+    if (restart)
+    {
+        loudness.askReset();
+        passStarted = false;
+        mixedPass.store (false);
+    }
+    const bool held = monitoring || userPaused.load();
+    if (! held && samples > 0 && ! mixedPass.load())
+    {
+        // Compare only blocks that actually enter the meter. Editing the
+        // reference or briefly auditioning a signal is not a processing edit.
+        auto processing = settings;
+        processing.target = Target::off;
+        processing.customTarget = 0;
+        processing.globalBypass = processing.unity = processing.delta = false;
+        if (! passStarted)
+        {
+            passSettings = processing;
+            passStarted = true;
+        }
+        else if (processing != passSettings)
+            mixedPass.store (true);
+    }
+    loudness.setPaused (held);
     loudness.process (main.getArrayOfReadPointers(), channels, samples);
-    // The meter sees every 100 ms step, even if one host callback spans several.
-    loudestShortTerm.store (loudness.audioMeter().reading().loudestShortTerm);
     if (restart) restartApplied.store (request);
 }
 
@@ -248,12 +284,14 @@ plugkit::OutputLevel PluginProcessor::readOutputLevel (int channel)
 plugkit::loudness::Reading PluginProcessor::readLoudness()
 {
     // A stopped host may not process the reset until playback resumes.
-    const bool waiting = restartRequested.load() != restartApplied.load();
+    if (restartRequested.load() != restartApplied.load())
+    {
+        shownLoudness.clearProgramme();
+        return shownLoudness;
+    }
     if (const auto* latest = loudness.takeLatest())
         shownLoudness = *latest;
-    auto result = shownLoudness;
-    if (waiting) result.clearProgramme();
-    return result;
+    return shownLoudness;
 }
 
 void PluginProcessor::restartLoudness()
@@ -261,33 +299,18 @@ void PluginProcessor::restartLoudness()
     restartRequested.fetch_add (1);
 }
 
+PluginProcessor::GainState PluginProcessor::loudnessGainState() const
+{
+    const auto settings = heldSettings();
+    if (settings.gainDb <= parameterRanges::gain.low) return GainState::minimum;
+    if (settings.gainDb >= parameterRanges::gain.high) return GainState::maximum;
+    return GainState::adjustable;
+}
+
 double PluginProcessor::loudnessTargetLufs() const
 {
-    const auto target = heldSettings().target;
-    return infoOf (target).lufs;
-}
-
-plugkit::ui::MatchPlan PluginProcessor::matchPlan() const
-{
-    if (measuringMonitor()) return { plugkit::ui::MatchPlan::State::monitoring };
     const auto settings = heldSettings();
-    if (settings.autoGain) return { plugkit::ui::MatchPlan::State::compensated };
-    if (settings.mix < 1.0) return { plugkit::ui::MatchPlan::State::parallel };
-    const double loudest = loudestShortTermLufs();
-    const auto& range = parameterRanges::gain;
-    return plugkit::ui::planMatch (loudnessTargetLufs(), loudest, settings.gainDb, range.low, range.high);
-}
-
-bool PluginProcessor::match()
-{
-    const auto plan = matchPlan();
-    if (plan.state != plugkit::ui::MatchPlan::State::ready) return false;
-    auto* gain = parameters.getParameter (parameters::gainId);
-    const auto next = gain->convertTo0to1 (static_cast<float> (plan.gainDb));
-    if (juce::exactlyEqual (gain->getValue(), next)) return false;
-    sessionState.editHistory().setAsOneEdit ({ { gain, next } });
-    restartLoudness();
-    return true;
+    return plugkit::loudness::targetLufs (settings.target, settings.customTarget);
 }
 
 void PluginProcessor::chooseStyle (Style style)
@@ -312,6 +335,7 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty (loudnessProperty, selected == 2 ? shownText : hiddenText, nullptr);
     state.setProperty (vuProperty, selected == 1 ? shownText : hiddenText, nullptr);
     state.setProperty (vuReferenceProperty, vuReference(), nullptr);
+    state.setProperty (momentaryProperty, showsMomentary(), nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -331,13 +355,13 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
         const bool vuSelected = state.getProperty (vuProperty).toString() == shownText;
         setMeterView (loud ? 2 : vuSelected ? 1 : 0);
         setVuReference (static_cast<int> (state.getProperty (vuReferenceProperty, 2)));
+        setShowMomentary (static_cast<bool> (state.getProperty (momentaryProperty, false)));
+        state.removeProperty (momentaryProperty, nullptr);
         state.removeProperty (vuProperty, nullptr);
         state.removeProperty (vuReferenceProperty, nullptr);
         state.removeProperty (loudnessProperty, nullptr);
     });
-    // Hosts can restore a different session into an already playing instance.
-    // Neither the old programme nor its manual pause belongs to that session.
-    restartLoudness();
+    // A preset preserves a manual pause. A restored session starts measuring.
     pauseLoudness (false);
 }
 

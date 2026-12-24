@@ -116,11 +116,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     // Append new automation IDs without reordering existing AU parameters.
     plugkit::ui::addInputParameters (layout, 2);
     plugkit::ui::addMixParameter (layout, 2);
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { autoGainId, 2 }, "Auto Gain", false));
+    layout.add (plugkit::ui::makeCustomTargetParameter ({ customTargetId, 3 }));
     return layout;
 }
 
-SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters) : output (parameters, {})
+SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters) : output (parameters, plugkit::ui::OutputParameterIds::withoutAutoGain())
 {
     const auto raw = [&parameters] (const char* id) { return parameters.getRawParameterValue (id); };
     inputGain = raw (inputGainId);
@@ -130,6 +130,7 @@ SettingsReader::SettingsReader (juce::AudioProcessorValueTreeState& parameters) 
     ceiling = raw (ceilingId);
     style = raw (styleId);
     target = raw (targetId);
+    customTarget = raw (customTargetId);
     attack = raw (attackId);
     release = raw (releaseId);
     autoRelease = raw (autoReleaseId);
@@ -153,6 +154,7 @@ Settings SettingsReader::read() const
              .ceilingDb = table::plainOf (ceiling),
              .style = table::choiceOf (style, styles),
              .target = table::choiceOf (target, targets).id,
+             .customTarget = table::plainOf (customTarget),
              .attackMs = table::plainOf (attack),
              .releaseMs = table::plainOf (release),
              .autoRelease = table::isOn (autoRelease),
@@ -173,8 +175,7 @@ Settings SettingsReader::read() const
              .delta = delta.load(),
              .inputGainDb = table::plainOf (inputGain),
              .inputPan = table::plainOf (inputPan) / 100.0,
-             .mix = table::plainOf (mix) / 100.0,
-             .autoGain = output.autoGain() };
+             .mix = table::plainOf (mix) / 100.0 };
 }
 
 } // namespace limiter1::parameters

@@ -11,13 +11,10 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-#include <memory>
-#include <vector>
-
 namespace limiter1
 {
 
-// Both views keep Unity, Delta, Scroll and the OUT meter range in the footer.
+// Both views keep Delta and Display in the footer and Unity in Out.
 // Quality opens the processing settings. Output opens the shared gain, pan and polarity controls.
 class Footer final : public plugkit::ui::PluginFooter
 {
@@ -25,17 +22,13 @@ public:
     explicit Footer (PluginProcessor& processor);
 
     plugkit::ui::FooterSelector& styleSelector() { return style; }
-    plugkit::ui::FooterReadout& qualityReadout() { return quality; }
+    plugkit::ui::FooterReadout& qualityReadout() { return qualityCard.readout(); }
     plugkit::ui::QualityPopover& qualityPopover() { return qualityCard; }
-
-    // The footer's pieces, left to right, which is Tab's order too.
-    std::vector<juce::Component*> items();
 
 private:
     bool tickItems (const Reading& reading) override;
 
     plugkit::ui::FooterSelector style;
-    plugkit::ui::FooterReadout quality { "Quality", "Quality", "True Peak, Oversampling, Dither and DC Filter. Click to change them." };
     plugkit::ui::QualityPopover qualityCard;
 };
 

@@ -21,6 +21,7 @@ inline constexpr const char* gainId = "gain";
 inline constexpr const char* ceilingId = "ceiling";
 inline constexpr const char* styleId = "style";
 inline constexpr const char* targetId = "target";
+inline constexpr const char* customTargetId = "custom_target";
 inline constexpr const char* attackId = "attack";
 inline constexpr const char* releaseId = "release";
 inline constexpr const char* autoReleaseId = "auto_release";
@@ -35,16 +36,15 @@ inline constexpr const char* clipId = "clip";
 inline constexpr const char* ditherId = "dither";
 inline constexpr const char* noiseShapingId = "noise_shaping";
 inline constexpr const char* dcFilterId = "dc_filter";
-// Existing output IDs keep their order. Input, Mix and Auto Gain are appended for host compatibility.
+// Existing output IDs keep their order. Input and Mix are appended for host compatibility.
 inline constexpr const char* outputGainId = "output_gain";
 inline constexpr const char* outputPanId = "output_pan";
 inline constexpr const char* panModeId = "pan_mode";
 inline constexpr const char* phaseInvertId = "phase_invert";
-// plugkit's: in no Preset or A/B side, and toggled by Cmd-B (plugkit/ui/PresetSettings.h).
 inline constexpr const char* inputGainId = "input_gain";
 inline constexpr const char* inputPanId = "input_pan";
 inline constexpr const char* mixId = "mix";
-inline constexpr const char* autoGainId = "auto_gain";
+// Global Bypass is excluded from presets and A/B. Cmd-B toggles it.
 inline constexpr const char* globalBypassId = "global_bypass";
 
 // The choices' names, in their stored order.
@@ -69,7 +69,7 @@ public:
     bool deltaOn() const { return delta.load(); }
 
 private:
-    std::atomic<float>*gain, *ceiling, *style, *target, *attack, *release, *autoRelease, *transientLink, *releaseLink, *truePeak,
+    std::atomic<float>*gain, *ceiling, *style, *target, *customTarget, *attack, *release, *autoRelease, *transientLink, *releaseLink, *truePeak,
         *oversampling, *lookahead, *inflateEffect, *inflateCurve, *clip, *dither, *noiseShaping, *dcFilter, *globalBypass;
     plugkit::ui::OutputParameterReader output;
     std::atomic<float>*inputGain, *inputPan, *mix;

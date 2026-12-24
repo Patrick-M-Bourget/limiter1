@@ -47,6 +47,7 @@ struct Settings
     double ceilingDb = -1.0;
     Style style = Style::transparent;
     Target target = Target::streaming;
+    double customTarget = plugkit::loudness::defaultCustomLufs;
     // Limiting: Attack and Release start at the Style's, and a move of either stays until a Style is picked again.
     double attackMs = 2.0;
     double releaseMs = 200.0;
@@ -71,13 +72,12 @@ struct Settings
     plugkit::OutputSettings output;
     // Global Bypass, or the host's bypass: the input plays as it is, delayed by the latency so switching lines up.
     bool globalBypass = false;
-    // The graph's pills, held by no host parameter and never saved.
+    // Live listening modes, held by no host parameter and never saved.
     bool unity = false;
     bool delta = false;
     double inputGainDb = 0.0;
     double inputPan = 0.0;
     double mix = 1.0;
-    bool autoGain = false;
 
     // The limiter's own settings.
     plugkit::dynamics::TwoStageSettings limiter() const
@@ -98,8 +98,7 @@ struct Settings
                  .clipDb = clipDb,
                  .unity = unity,
                  .delta = delta,
-                 .mix = mix,
-                 .autoGain = autoGain };
+                 .mix = mix };
     }
 
 #if defined(__GNUC__)

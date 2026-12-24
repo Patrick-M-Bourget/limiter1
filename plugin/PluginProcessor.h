@@ -8,7 +8,6 @@
 #include "plugkit/ui/ClipLights.h"
 #include "plugkit/ui/LatencyReporter.h"
 #include "plugkit/ui/LevelHistory.h"
-#include "plugkit/ui/LoudnessMatch.h"
 #include "plugkit/ui/LoudnessSource.h"
 #include "plugkit/ui/OutputLevelSource.h"
 #include "plugkit/ui/Session.h"
@@ -72,7 +71,8 @@ public:
     // The version of the saved state's format, and of a Preset's. Restoring a session or loading a Preset brings an
     // older one up to it one version at a time. Bump it, and add a step to the migration, whenever the format changes.
     // Version 1 is the parameters' state with its version; version 2 adds A/B Compare.
-    static constexpr int stateVersion = 2;
+    // Version 3 removes the drive compensation parameter from all snapshots.
+    static constexpr int stateVersion = 3;
     // The window's logical size (as at 100% UI Scale), and its limits: at the minimum the header's groups fit.
     // Full view shares Comp1's medium default while retaining its own resize limits.
     static constexpr plugkit::ui::Session::Window window { { staple::tokens::layout::editorMediumWidth, staple::tokens::layout::editorMediumHeight },
@@ -100,12 +100,6 @@ public:
     void setDelta (bool on) { reader.setDelta (on); }
     bool deltaOn() const { return reader.deltaOn(); }
 
-    // Match: sets Gain so the loudest Short-term loudness played since the loudness last restarted meets the Target,
-    // as far as Gain reaches, and restarts the loudness, so the next reading is the new Gain's. An estimate: limiting
-    // harder takes back some of what more Gain adds, so a second press after a while lands closer. Does nothing with
-    // Target Off or before a Short-term reading. Message thread; one undo step.
-    plugkit::ui::MatchPlan matchPlan() const;
-    bool match(); // true only when Gain changed and measurement restarted
     // Picks a Style in the editor: writes the Style with its own Attack and Release (plugkit::dynamics::settingsOf) as
     // one undo step, so the Style's sound is what plays. A host or a Preset writing the Style parameter moves neither,
     // and Attack or Release moved after a pick keeps its value until a different Style is picked. Message thread.
@@ -121,15 +115,10 @@ public:
     void setMeterView (int index) { meterSelection.store (index >= 0 && index <= 2 ? index : 0); }
     int vuReference() const { return vuCalibration.load(); }
     void setVuReference (int index) { vuCalibration.store (index >= 0 && index <= 4 ? index : 2); }
+    bool showsMomentary() const { return showMomentary.load(); }
+    void setShowMomentary (bool show) { showMomentary.store (show); }
     bool loudnessShown() const { return meterView() == 2; }
     void setLoudnessShown (bool shown) { setMeterView (shown ? 2 : 0); }
-
-    // The loudest Short-term loudness since the loudness last restarted, in LUFS (minus infinity before one). Any
-    // thread.
-    double loudestShortTermLufs() const
-    {
-        return restartRequested.load() != restartApplied.load() ? plugkit::loudness::silence : loudestShortTerm.load();
-    }
 
     // The Output Meter's source, on the message thread: the main bus's channels.
     int outputLevelChannels() const override { return std::clamp (getMainBusNumOutputChannels(), 1, plugkit::ui::ClipLights::numChannels); }
@@ -156,11 +145,16 @@ public:
     // restored session or a new instance measures. Any thread.
     bool canPauseLoudness() const override { return true; }
     void pauseLoudness (bool paused) override { userPaused.store (paused); }
+    bool measuringMonitor() const { return unityOn() || deltaOn() || monitorHold.load() || heldSettings().globalBypass; }
+    bool settingsChangedDuringPass() const override
+    {
+        return restartRequested.load() == restartApplied.load() && mixedPass.load();
+    }
+    GainState loudnessGainState() const override;
     bool loudnessPaused() const override { return userPaused.load() || measuringMonitor(); }
 
 private:
     void play (juce::AudioBuffer<float>& buffer, bool hostBypassed);
-    bool measuringMonitor() const { return unityOn() || deltaOn() || monitorHold.load() || heldSettings().globalBypass; }
 
     juce::AudioProcessorValueTreeState parameters;
     parameters::SettingsReader reader { parameters };
@@ -187,11 +181,12 @@ private:
     plugkit::ui::ClipLights clipLights;
     plugkit::loudness::Tap loudness;
     plugkit::loudness::Reading shownLoudness;
-    std::atomic<double> loudestShortTerm { plugkit::loudness::silence };
     // A second restart requested during an audio block must survive its completion.
     std::atomic<unsigned> restartRequested { 0 }, restartApplied { 0 };
     std::atomic<bool> userPaused { false }, monitorHold { false };
-    std::atomic<bool> tray { false };
+    std::atomic<bool> tray { false }, showMomentary { false }, mixedPass { false };
+    Settings passSettings;
+    bool passStarted = false; // audio thread only
     std::atomic<int> meterSelection { 0 }, vuCalibration { 2 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)

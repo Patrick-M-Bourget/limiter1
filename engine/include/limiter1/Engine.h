@@ -8,7 +8,7 @@
 // A mastering limiter built from plugkit's pieces (the spec's Signal flow), in this order:
 // - Input trim and balance feed both the dry reference and the DC filter.
 // - DC filter: plugkit's DcBlocker at 10 Hz, its on/off a crossfade (plugkit's Crossfade), so a switch never clicks.
-// - The limiter: plugkit's TwoStageLimiter, which holds Gain, Inflate, Clip, both limiting stages, Auto Gain, Mix, Output, the
+// - The limiter: plugkit's TwoStageLimiter, which holds Gain, Inflate, Clip, both limiting stages, Mix, Output, the
 //   true-peak catch, Unity and Delta (plugkit/TwoStageLimiter.h). The Output section is plugkit's OutputStage, eq1's:
 //   Output Gain, Output Pan in its Pan Mode and Phase Invert, played just before the catch, so the Ceiling is the last
 //   word: Output Gain cuts turn the output down, boosts are caught at the Ceiling.

@@ -61,10 +61,10 @@ TEST_CASE ("The Output readout opens eq1's output popover, over the Output secti
     auto& output = editor.footer().outputReadout();
     auto& popover = editor.footer().outputPopover();
     CHECK_FALSE (popover.isOpen());
-    CHECK (popover.hasAutoGainToggle());
+    CHECK_FALSE (popover.hasAutoGainToggle());
     output.onClick();
     REQUIRE (popover.isOpen());
-    for (const auto* title : { "Output Gain", "Output Pan", "Mix", "Pan Mode", "Phase Invert", "Auto Gain" })
+    for (const auto* title : { "Output Gain", "Output Pan", "Mix", "Pan Mode", "Phase Invert", "Unity" })
     {
         CAPTURE (title);
         CHECK (harness::findChild<juce::Component> (popover, [title] (juce::Component& c) { return c.getTitle() == title; }) != nullptr);
@@ -86,15 +86,15 @@ TEST_CASE ("Every main control's name is under it, and what it does shows in the
     auto& strip = editor.helpStrip();
     CHECK (strip.isVisible());
     CHECK (strip.getY() > editor.footer().getBottom());
-    // Gain's wheel at the centre, its name under it; Lookahead's knob on the strip.
+    // Gain's wheel at the centre, its name under it; Attack's knob on the strip.
     auto& gain = editor.body().fullStrip().gain().knob();
     CHECK (gain.isShowing());
     CHECK (staple::helpAt (&gain).text.contains ("moves Ceiling the opposite way"));
     CHECK (staple::helpAt (&gain).title == "Gain");
-    auto& lookahead = host.showing<staple::Knob> ("Lookahead");
-    CHECK (staple::helpAt (&lookahead).text == "How far ahead it sees a peak coming");
-    strip.showHelpOf (&lookahead);
-    CHECK (strip.shown().text == "How far ahead it sees a peak coming");
+    auto& attack = host.showing<staple::Knob> ("Attack");
+    CHECK (staple::helpAt (&attack).text == "How quickly the slower limiting stage takes over.");
+    strip.showHelpOf (&attack);
+    CHECK (strip.shown().text == "How quickly the slower limiting stage takes over.");
 }
 
 TEST_CASE ("The header ends with Global Bypass, fixed in both states")

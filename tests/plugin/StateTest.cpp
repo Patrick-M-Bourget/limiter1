@@ -45,6 +45,25 @@ TEST_CASE ("A saved session restores every parameter in a new instance")
     CHECK (value (restored, limiter1::parameters::globalBypassId) == 1.0f);
 }
 
+TEST_CASE ("Old Auto Gain is discarded across snapshots without enabling Unity or altering trim")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    set (processor, limiter1::parameters::outputGainId, -3.0f);
+    auto state = processor.session().saved();
+    state.setProperty ("version", 2, nullptr);
+    const juce::ValueTree legacy ("PARAM", { { "id", "auto_gain" }, { "value", 1.0 } });
+    state.appendChild (legacy.createCopy(), nullptr);
+    auto compare = state.getChildWithName (plugkit::ui::ABCompare::stateType);
+    compare.appendChild (juce::ValueTree ("Side", {}, { legacy.createCopy() }), nullptr);
+    compare.appendChild (juce::ValueTree ("LoadedPreset", { { "side", "A" } }, { legacy.createCopy() }), nullptr);
+    processor.setUnity (true);
+    REQUIRE (processor.session().restore (state));
+    CHECK_FALSE (processor.unityOn());
+    CHECK (value (processor, limiter1::parameters::outputGainId) == Catch::Approx (-3.0f).margin (0.00001));
+    CHECK_FALSE (processor.session().saved().toXmlString().contains ("auto_gain"));
+}
+
 TEST_CASE ("The editor's view (Compact, the tray, the loudness meter) is saved with the session, and loudness pauses unsaved")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
@@ -98,11 +117,13 @@ TEST_CASE ("VU reference and selected meter survive a host session independently
     {
         saved.setMeterView (view);
         saved.setVuReference (4 - view);
+        saved.setShowMomentary (view == 2);
         juce::MemoryBlock state;
         saved.getStateInformation (state);
         restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
         CHECK (restored.meterView() == view);
         CHECK (restored.vuReference() == 4 - view);
+        CHECK (restored.showsMomentary() == (view == 2));
         CHECK (restored.loudnessShown() == (view == 2));
     }
     restored.setVuReference (5);
@@ -412,7 +433,7 @@ TEST_CASE ("Offline renders omit Unity and Delta from the first sample and retai
         CHECK (live.unityOn() == unity);
         CHECK (live.deltaOn() == delta);
         CHECK (live.readLoudness().seconds == before);
-        CHECK (live.matchPlan().state == plugkit::ui::MatchPlan::State::monitoring);
+        CHECK (live.measuringMonitor());
         CHECK_FALSE (sameOutput (false));
     }
     // Releasing the controls starts a live fade. No tail of that fade may print.
@@ -424,7 +445,50 @@ TEST_CASE ("Offline renders omit Unity and Delta from the first sample and retai
     CHECK (live.readLoudness().seconds > before);
 }
 
-TEST_CASE ("Programme measurement holds through monitoring and bypass and Match waits for a fresh window after restart")
+TEST_CASE ("Programme settings flag tracks measured blocks only and survives Undo until Restart")
+{
+    const juce::ScopedJuceInitialiser_GUI juce;
+    host::TemporaryProcessor processor;
+    constexpr int block = 480;
+    processor.prepareToPlay (48000.0, block);
+    juce::AudioBuffer<float> buffer (2, block);
+    juce::MidiBuffer midi;
+    const auto play = [&] {
+        for (int b = 0; b < 50; ++b)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < block; ++i)
+                    buffer.setSample (ch, i, 0.1f * std::sin (0.13f * static_cast<float> (i)));
+            processor.processBlock (buffer, midi);
+        }
+    };
+    namespace ids = limiter1::parameters;
+    play();
+    set (processor, ids::targetId, 6);
+    set (processor, ids::customTargetId, -18.5f);
+    play();
+    CHECK_FALSE (processor.settingsChangedDuringPass());
+    processor.pauseLoudness (true);
+    set (processor, ids::gainId, 4);
+    play();
+    CHECK_FALSE (processor.settingsChangedDuringPass());
+    processor.pauseLoudness (false);
+    play();
+    CHECK (processor.settingsChangedDuringPass());
+    set (processor, ids::gainId, 0);
+    play();
+    CHECK (processor.settingsChangedDuringPass());
+    CHECK (processor.readLoudness().seconds > 1.9);
+    processor.restartLoudness();
+    CHECK_FALSE (processor.settingsChangedDuringPass());
+    play();
+    CHECK_FALSE (processor.settingsChangedDuringPass());
+    set (processor, ids::truePeakId, 0);
+    play();
+    CHECK (processor.settingsChangedDuringPass());
+}
+
+TEST_CASE ("Programme history holds through monitoring and bypass and only draws fresh windows after restart")
 {
     const juce::ScopedJuceInitialiser_GUI juce;
     host::TemporaryProcessor processor;
@@ -442,27 +506,24 @@ TEST_CASE ("Programme measurement holds through monitoring and bypass and Match 
             else processor.processBlock (buffer, midi);
         }
     };
-    using State = plugkit::ui::MatchPlan::State;
     play (310, 0.05f);
     const auto measured = processor.readLoudness();
-    const auto maximum = processor.loudestShortTermLufs();
-    REQUIRE (processor.matchPlan().state == State::ready);
-    set (processor, limiter1::parameters::autoGainId, 1.0f);
-    CHECK (processor.matchPlan().state == State::compensated);
-    set (processor, limiter1::parameters::autoGainId, 0.0f);
-    set (processor, limiter1::parameters::mixId, 50.0f);
-    CHECK (processor.matchPlan().state == State::parallel);
-    set (processor, limiter1::parameters::mixId, 100.0f);
-    CHECK (processor.matchPlan().state == State::ready);
+    REQUIRE (measured.history.size() == 31);
+    CHECK (measured.history[30].shortTerm == measured.shortTerm);
+    // Changing a reference or switching views must not discard programme audio.
+    set (processor, limiter1::parameters::targetId, 3.0f);
+    processor.setMeterView (2);
+    CHECK (processor.readLoudness().history.size() == 31);
     for (int mode : { 0, 1, 2, 3 })
     {
         processor.setUnity (mode == 0 || mode == 2);
         processor.setDelta (mode == 1 || mode == 2);
         play (30, 0.9f, mode == 3);
         CHECK (processor.loudnessPaused());
-        CHECK (processor.matchPlan().state == State::monitoring);
-        CHECK (processor.readLoudness().seconds == measured.seconds);
-        CHECK (processor.loudestShortTermLufs() == maximum);
+        const auto held = processor.readLoudness();
+        CHECK (held.seconds == measured.seconds);
+        REQUIRE (held.history.size() == measured.history.size());
+        CHECK (held.history[30].shortTerm == measured.shortTerm);
     }
     play (50, 0.05f);
     CHECK_FALSE (processor.loudnessPaused());
@@ -473,20 +534,31 @@ TEST_CASE ("Programme measurement holds through monitoring and bypass and Match 
     CHECK (processor.readLoudness().truePeak == 0);
     CHECK (processor.readLoudness().seconds == 0);
     CHECK (processor.readLoudness().integrated == plugkit::loudness::silence);
-    CHECK (processor.loudestShortTermLufs() == plugkit::loudness::silence);
+    CHECK (processor.readLoudness().history.size() == 0);
     play (10, 0.8f);
     play (5, 0.01f); // Clear playback latency before measuring the quieter programme.
-    CHECK (processor.matchPlan().state == State::noReading);
+    CHECK (processor.readLoudness().history.size() == 0);
     processor.pauseLoudness (false);
     play (299, 0.01f);
-    CHECK (processor.matchPlan().state == State::noReading);
+    const auto partial = processor.readLoudness();
+    REQUIRE (partial.history.size() == 29);
+    CHECK (partial.history[28].shortTerm == plugkit::loudness::silence);
     play (1, 0.01f);
-    CHECK (processor.readLoudness().seconds == Catch::Approx (3.0));
-    CHECK (processor.readLoudness().loudestShortTerm == processor.loudestShortTermLufs());
-    CHECK (processor.matchPlan().state == State::ready);
-    CHECK (processor.loudestShortTermLufs() < maximum - 8);
+    const auto fresh = processor.readLoudness();
+    CHECK (fresh.seconds == Catch::Approx (3.0));
+    REQUIRE (fresh.history.size() == 30);
+    CHECK (fresh.history[29].shortTerm == fresh.shortTerm);
+    CHECK (fresh.shortTerm < measured.shortTerm - 8);
     set (processor, limiter1::parameters::globalBypassId, 1.0f);
-    CHECK (processor.matchPlan().state == State::monitoring);
+    CHECK (processor.measuringMonitor());
+    set (processor, limiter1::parameters::globalBypassId, 0.0f);
+
+    processor.pauseLoudness (true);
+    const auto factory = processor.session().presetLibrary().factoryPresets();
+    REQUIRE_FALSE (factory.empty());
+    REQUIRE (processor.session().loadPreset (factory.front().preset, factory.front().name));
+    CHECK (processor.readLoudness().history.size() == 0);
+    CHECK (processor.loudnessPaused());
 }
 
 TEST_CASE ("Final VU follows stereo output and clears on bypass")
