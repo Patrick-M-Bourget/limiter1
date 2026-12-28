@@ -1,0 +1,235 @@
+{
+  "role": "limiter1",
+  "settings": {
+    "gain_db": "<pedalboard.AudioProcessorParameter name=\"Gain\" label=\"dB\" discrete raw_value=0.5 value=12.0 range=(0.0, 24.0, 0.1)>",
+    "ceiling_db": "<pedalboard.AudioProcessorParameter name=\"Ceiling\" label=\"dB\" discrete raw_value=0.916667 value=-1.00 range=(-12.0, 0.0, ~0.015)>",
+    "style": "<pedalboard.AudioProcessorParameter name=\"Style\" discrete raw_value=0 value=\"Transparent\" (5 valid string values)>",
+    "target": "<pedalboard.AudioProcessorParameter name=\"Target\" discrete raw_value=0 value=\"Streaming\" (7 valid string values)>",
+    "attack_ms": "<pedalboard.AudioProcessorParameter name=\"Attack\" label=\"ms\" discrete raw_value=0.447214 value=2.00 range=(0.0, 10.0, ~0.015)>",
+    "release_ms": "<pedalboard.AudioProcessorParameter name=\"Release\" label=\"ms\" discrete raw_value=0.76701 value=200.0 range=(1.0, 1000.0, ~3.5)>",
+    "auto_release": "<pedalboard.AudioProcessorParameter name=\"Auto Release\" discrete raw_value=1 value=On boolean (\"False\" and \"True\")>",
+    "transient_link": "<pedalboard.AudioProcessorParameter name=\"Transient Link\" label=\"%\" discrete raw_value=1 value=100.0 range=(0.0, 100.0, 0.1)>",
+    "release_link": "<pedalboard.AudioProcessorParameter name=\"Release Link\" label=\"%\" discrete raw_value=1 value=100.0 range=(0.0, 100.0, 0.1)>",
+    "true_peak": "<pedalboard.AudioProcessorParameter name=\"True Peak\" discrete raw_value=1 value=On boolean (\"False\" and \"True\")>",
+    "oversampling": "<pedalboard.AudioProcessorParameter name=\"Oversampling\" discrete raw_value=0.666667 value=\"4x\" (4 valid string values)>",
+    "lookahead_ms": "<pedalboard.AudioProcessorParameter name=\"Lookahead\" label=\"ms\" discrete raw_value=0.2 value=1.00 range=(0.0, 5.0, 0.01)>",
+    "inflate_effect": "<pedalboard.AudioProcessorParameter name=\"Inflate Effect\" label=\"%\" discrete raw_value=0 value=0.0 range=(0.0, 100.0, 0.1)>",
+    "inflate_curve": "<pedalboard.AudioProcessorParameter name=\"Inflate Curve\" discrete raw_value=0.5 value=0.0 range=(-50.0, 50.0, 0.1)>",
+    "clip_db": "<pedalboard.AudioProcessorParameter name=\"Clip\" label=\"dB\" discrete raw_value=0 value=\"Off\" (62 valid string values)>",
+    "dither": "<pedalboard.AudioProcessorParameter name=\"Dither\" discrete raw_value=0 value=\"Off\" (3 valid string values)>",
+    "noise_shaping": "<pedalboard.AudioProcessorParameter name=\"Noise Shaping\" discrete raw_value=0.5 value=\"Light\" (3 valid string values)>",
+    "dc_filter": "<pedalboard.AudioProcessorParameter name=\"DC Filter\" discrete raw_value=1 value=On boolean (\"False\" and \"True\")>",
+    "output_gain_db": "<pedalboard.AudioProcessorParameter name=\"Output Gain\" label=\"dB\" discrete raw_value=0.5 value=0.00 range=(-inf, 36.0, ~inf)>",
+    "output_pan": "<pedalboard.AudioProcessorParameter name=\"Output Pan\" label=\"%\" discrete raw_value=0.5 value=0.0 range=(-100.0, 100.0, 0.2)>",
+    "pan_mode": "<pedalboard.AudioProcessorParameter name=\"Pan Mode\" discrete raw_value=0 value=\"L/R\" (2 valid string values)>",
+    "phase_invert": "<pedalboard.AudioProcessorParameter name=\"Phase Invert\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "global_bypass": "<pedalboard.AudioProcessorParameter name=\"Global Bypass\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "input_gain_db": "<pedalboard.AudioProcessorParameter name=\"Input Gain\" label=\"dB\" discrete raw_value=0.5 value=0.00 range=(-24.0, 24.0, ~0.045)>",
+    "input_pan": "<pedalboard.AudioProcessorParameter name=\"Input Pan\" label=\"%\" discrete raw_value=0.5 value=0.0 range=(-100.0, 100.0, 0.2)>",
+    "mix": "<pedalboard.AudioProcessorParameter name=\"Mix\" label=\"%\" discrete raw_value=1 value=100.0 range=(0.0, 100.0, 0.1)>",
+    "custom_target_lufs": "<pedalboard.AudioProcessorParameter name=\"Custom Target\" label=\"LUFS\" discrete raw_value=0.709677 value=-14.0 range=(-36.0, -5.0, 0.1)>",
+    "bypass": "<pedalboard.AudioProcessorParameter name=\"Bypass\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>"
+  },
+  "calibration": [
+    [
+      15,
+      -6,
+      -6.020599913279626,
+      -6.020599913279625,
+      -6.0
+    ],
+    [
+      16,
+      -6,
+      -6.020597224454108,
+      -6.020601001763398,
+      -6.0
+    ],
+    [
+      17,
+      -6,
+      -6.020548477215151,
+      -6.020587242321466,
+      -6.0
+    ],
+    [
+      18,
+      -6,
+      -6.02059996956256,
+      -6.020599557300481,
+      -6.0
+    ],
+    [
+      19,
+      3,
+      2.984384914098182,
+      2.9843811242877387,
+      3.0
+    ],
+    [
+      20,
+      0,
+      -0.07899862961146709,
+      -0.07739391649486253,
+      -0.1
+    ],
+    [
+      21,
+      0,
+      -0.07531844737291847,
+      -0.07687752094367634,
+      -0.1
+    ],
+    [
+      22,
+      0,
+      -0.07849545544616207,
+      -0.0777577775767069,
+      -0.1
+    ],
+    [
+      23,
+      0,
+      -0.07531844737291847,
+      -0.07687752094367926,
+      -0.1
+    ]
+  ],
+  "gain_db": 11.999565756222001,
+  "ffmpeg": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+  "sndfile": "1.2.2",
+  "rows": [
+    {
+      "name": "mix-a",
+      "target": -10,
+      "input_sha256": "54dd95c304db90991729f576bbb3f46d94aea610008e457fd490aec4ac67c1a7",
+      "output_sha256": "4e8eebbcafa8998a21051d4f7d5a65e13b1ecfbad28d3902f38a5d2eea3e0f1a",
+      "sample": -1.300411343574524,
+      "peak64": -1.2704308539059042,
+      "peak256": -1.2643761660192339,
+      "ffmpeg": -1.3,
+      "rms_gain": 11.736316680908203
+    },
+    {
+      "name": "mix-a",
+      "target": -3,
+      "input_sha256": "6921d6b6cae1e02afb121cfc0e22eb3218ea757d1da776f4b61830df4360598d",
+      "output_sha256": "c053cf4082f79640066eda5f65b15af2c7ad1d97ef78c1d1de5afd55db7c0089",
+      "sample": -1.299999475479126,
+      "peak64": -1.257933529643069,
+      "peak256": -1.2129496223884864,
+      "ffmpeg": -1.3,
+      "rms_gain": 8.094555854797363
+    },
+    {
+      "name": "mix-b",
+      "target": -10,
+      "input_sha256": "6ba43977b170e5e13b2120c8657791d9cdd3bd97d19753225d99e7ee6e5072da",
+      "output_sha256": "a20c6ed3c2352f5bf0d11edc38b99db3fe703106572466f77562348db388356c",
+      "sample": -1.299999475479126,
+      "peak64": -1.2493872771564694,
+      "peak256": -1.1845758789913003,
+      "ffmpeg": -1.3,
+      "rms_gain": 11.809453010559082
+    },
+    {
+      "name": "mix-b",
+      "target": -3,
+      "input_sha256": "83b52213fae69cc9a13846f9fdc84bc2e2951f8191acf4b50673910449a19c27",
+      "output_sha256": "8aaf871ed00ac9e3f2f7165a086a5c1d608cf13abe78a9761c4135edf2e2a7fd",
+      "sample": -1.299999475479126,
+      "peak64": -1.248262178166807,
+      "peak256": -1.148337034544344,
+      "ffmpeg": -1.3,
+      "rms_gain": 7.636301517486572
+    },
+    {
+      "name": "vocal",
+      "target": -10,
+      "input_sha256": "fa6beaa69ddea89d6b5584aa5fa2bf8dfd91683045284e6c5934e124baf039fc",
+      "output_sha256": "ec0b0de1e19ce79fedbb5d74f0d53c24d6dc25d95294f48458c828f4b79c595d",
+      "sample": -1.3000054359436035,
+      "peak64": -1.29870792180258,
+      "peak256": -1.2986752854024535,
+      "ffmpeg": -1.3,
+      "rms_gain": 11.754326820373535
+    },
+    {
+      "name": "vocal",
+      "target": -3,
+      "input_sha256": "9f5d06e76580ef230b24def5e11c8c92ba001c2bfecaa6a3a88b86609a406442",
+      "output_sha256": "56f846ec0865a96de22e2be9c22c0db5f3836bf893942b16b7bca22e5708eb7a",
+      "sample": -1.299999475479126,
+      "peak64": -1.2879050679651036,
+      "peak256": -1.285428937235682,
+      "ffmpeg": -1.3,
+      "rms_gain": 7.057977199554443
+    },
+    {
+      "name": "guitar",
+      "target": -10,
+      "input_sha256": "1f4f643dbdb85d4f3262f8a5afb65a6ae759e6c05310334789e0dd5723504356",
+      "output_sha256": "f0dbe8a85413f630a99ccc311fea882841a1bf14d42647a55ac50f623041f707",
+      "sample": -1.3002665042877197,
+      "peak64": -1.299839118370317,
+      "peak256": -1.2998511875281937,
+      "ffmpeg": -1.3,
+      "rms_gain": 11.696572303771973
+    },
+    {
+      "name": "guitar",
+      "target": -3,
+      "input_sha256": "0aa0eb627d2db12e8a90de2ed0c2e3e6e3733624599dac192cdde9c5aed38940",
+      "output_sha256": "4f8f5fd362efed51ccff33d015d0442df4debc7c9c7e1eb7f97b03e15098f83f",
+      "sample": -1.3005526065826416,
+      "peak64": -1.3002424994496802,
+      "peak256": -1.3003009935432341,
+      "ffmpeg": -1.3,
+      "rms_gain": 8.516590118408203
+    },
+    {
+      "name": "brushes",
+      "target": -10,
+      "input_sha256": "cc5bc52f71b2cb2154577b572b94e069b545954b3ef1f3ca987f43ee9d630ade",
+      "output_sha256": "74973f06e1af887fbc8b7f84dcac55996c99c5220b199df6f74e54fae98be212",
+      "sample": -1.299999475479126,
+      "peak64": -1.2935161856337187,
+      "peak256": -1.2698307215829931,
+      "ffmpeg": -1.3,
+      "rms_gain": 11.345416069030762
+    },
+    {
+      "name": "brushes",
+      "target": -3,
+      "input_sha256": "679faf798b2f2c14236fd0790b9604f89ee81fed4117a7b276cc93c7fa3cecc7",
+      "output_sha256": "52bb86ea419f3a6d1d2a4a79c9fe46e662e176d6b333c9b14a58ea3465627063",
+      "sample": -1.3002640008926392,
+      "peak64": -1.256758208960089,
+      "peak256": -1.2404782040764615,
+      "ffmpeg": -1.3,
+      "rms_gain": 7.851251602172852
+    },
+    {
+      "name": "drums",
+      "target": -10,
+      "input_sha256": "55d3665acfc284056ef53b2d07a32a5e3e783fd84921a9f5a1e0e69407a942a8",
+      "output_sha256": "aa015ced9b6ac1cbbf3c476b0d116bdf48a55f1d42ee63a50230a4fe69816d8e",
+      "sample": -1.3006837368011475,
+      "peak64": -1.2859640776956645,
+      "peak256": -1.2855203453539392,
+      "ffmpeg": -1.3,
+      "rms_gain": 10.220731735229492
+    },
+    {
+      "name": "drums",
+      "target": -3,
+      "input_sha256": "bf06f442c5335f79a0eb7f2d51823b252a1956b54cdd881c6f13ea9d37098cf7",
+      "output_sha256": "71a9548e9dd856aff47b368ae50563c38f444897263662839121ea544d8ab356",
+      "sample": -1.299999475479126,
+      "peak64": -1.276008198005565,
+      "peak256": -1.253458931626733,
+      "ffmpeg": -1.3,
+      "rms_gain": 3.926086902618408
+    }
+  ]
+}
