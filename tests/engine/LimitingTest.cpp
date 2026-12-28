@@ -238,6 +238,30 @@ TEST_CASE ("The level history holds one record per run, Gain Reduction where the
     }
 }
 
+TEST_CASE ("Turning on Lookahead keeps the previously undelayed input in the level history")
+{
+    auto settings = limiter1::test::plain();
+    limiter1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, blockSize, 2);
+    settings.lookaheadMs = 1.0;
+    const int latency = limiter1::Engine::latencySamplesFor (settings, 48000.0);
+    REQUIRE (latency > 0);
+    REQUIRE (latency <= blockSize);
+
+    Played input { std::vector<float> (blockSize), std::vector<float> (blockSize) };
+    input.left[static_cast<std::size_t> (blockSize - latency)] = -0.25f;
+    play (engine, input);
+    engine.skipLevels();
+
+    engine.setSettings (settings);
+    play (engine, { std::vector<float> (plugkit::runSamples), std::vector<float> (plugkit::runSamples) });
+    limiter1::LevelRecord record;
+    REQUIRE (engine.readLevels (&record, 1) == 1);
+    CHECK_THAT (record.leftInputDb, WithinAbs (plugkit::gainToDecibels (0.25), 1.0e-6));
+    CHECK (record.rightInputDb == plugkit::levelFloorDb);
+}
+
 TEST_CASE ("The DC filter takes a DC offset away, and Off passes it")
 {
     for (const bool on : { false, true })

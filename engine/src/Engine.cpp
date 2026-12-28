@@ -95,6 +95,12 @@ void Engine::process (AudioBlock block, bool allowMonitoring)
     // detector, one would make every sample after it NaN.
     plugkit::silenceNonFinite (block);
     const int count = std::min (block.numChannels, channels);
+    // When no bypass samples can be heard, save the entire block before processing it
+    // in place. A future bypass fade still needs its untrimmed, latency-aligned input.
+    const bool needBypass = current.globalBypass || ! bypassShare.isSettled();
+    if (! needBypass)
+        bypassDelay.write ({ block.channels, count, block.numSamples });
+    const int latency = limiter.latencySamples();
     // The meter follows the block's requested gain across every run.
     const auto meterGain = static_cast<float> (plugkit::decibelsToGain (std::clamp (current.gainDb, parameterRanges::gain.low, parameterRanges::gain.high)));
     for (int start = 0; start < block.numSamples;)
@@ -103,18 +109,19 @@ void Engine::process (AudioBlock block, bool allowMonitoring)
         std::array<float*, maxChannels> pointers {};
         for (int ch = 0; ch < count; ++ch)
             pointers[static_cast<std::size_t> (ch)] = block.channels[ch] + start;
-        processPiece ({ pointers.data(), count, n }, allowMonitoring, meterGain);
+        processPiece ({ pointers.data(), count, n }, allowMonitoring, meterGain, latency, needBypass);
         start += n;
     }
 }
 
-void Engine::processPiece (AudioBlock piece, bool allowMonitoring, float meterGain)
+void Engine::processPiece (AudioBlock piece, bool allowMonitoring, float meterGain, int latency, bool needBypass)
 {
     const int n = piece.numSamples;
     // The reference Global Bypass plays: the input as it arrived, delayed by the latency.
     std::array<float*, maxChannels> referencePointers { reference[0].data(), reference[1].data() };
     const AudioBlock referenceBlock { referencePointers.data(), piece.numChannels, n };
-    bypassDelay.process ({ piece.channels, piece.numChannels, n }, referenceBlock, limiter.latencySamples());
+    if (needBypass)
+        bypassDelay.process ({ piece.channels, piece.numChannels, n }, referenceBlock, latency);
 
     inputStage.process (piece);
     std::array<const float*, maxChannels> dryPointers { dry[0].data(), dry[1].data() };
@@ -122,9 +129,10 @@ void Engine::processPiece (AudioBlock piece, bool allowMonitoring, float meterGa
         std::copy_n (piece.channels[ch], n, dry[static_cast<std::size_t> (ch)].data());
 
     // The DC filter, crossfading in and out: it runs whether on or off, so it is settled when it comes in.
+    const bool dcSettled = dcShare.isSettled();
     for (int i = 0; i < n; ++i)
     {
-        const double share = dcShare.next();
+        const double share = dcSettled ? dcShare.value() : dcShare.next();
         for (int ch = 0; ch < piece.numChannels; ++ch)
         {
             float& sample = piece.channels[ch][i];
@@ -136,12 +144,20 @@ void Engine::processPiece (AudioBlock piece, bool allowMonitoring, float meterGa
     // The limiter's input level, after Gain, delayed by the latency so it lines up with the output.
     std::array<float*, maxChannels> inputPointers { limiterInput[0].data(), limiterInput[1].data() };
     const AudioBlock inputBlock { inputPointers.data(), piece.numChannels, n };
-    inputDelay.process ({ piece.channels, piece.numChannels, n }, inputBlock, limiter.latencySamples());
+    const plugkit::ConstAudioBlock input { piece.channels, piece.numChannels, n };
+    if (latency > 0)
+        inputDelay.process (input, inputBlock, latency);
+    else
+        inputDelay.write (input); // Keep the history ready for Lookahead, even at zero latency.
     for (int ch = 0; ch < piece.numChannels; ++ch)
     {
-        auto& peak = runInputPeak[static_cast<std::size_t> (ch)];
+        // Gain is fixed and positive within this piece. Apply it once to the loudest sample.
+        const auto* samples = latency > 0 ? inputBlock.channels[ch] : piece.channels[ch];
+        float localPeak = 0.0f;
         for (int i = 0; i < n; ++i)
-            peak = std::max (peak, std::abs (inputBlock.channels[ch][i]) * meterGain);
+            localPeak = std::max (localPeak, std::abs (samples[i]));
+        auto& peak = runInputPeak[static_cast<std::size_t> (ch)];
+        peak = std::max (peak, localPeak * meterGain);
     }
 
     limiter.process (piece, dryPointers.data(), allowMonitoring);
@@ -154,7 +170,8 @@ void Engine::processPiece (AudioBlock piece, bool allowMonitoring, float meterGa
     }
 
     dither.process (piece.channels, piece.numChannels, n);
-    plugkit::crossfade (bypassShare, piece, { referenceBlock.channels, referenceBlock.numChannels, n });
+    if (needBypass)
+        plugkit::crossfade (bypassShare, piece, { referenceBlock.channels, referenceBlock.numChannels, n });
 
     runPosition += n;
     if (runPosition == plugkit::runSamples)
