@@ -4,16 +4,15 @@ Use the C++ tests for every DSP change. Run the VST3 comparison for changes to t
 
 ## Build and test
 
-From limiter1's root, use a clean build directory and a local checkout of the Plugkit revision under test. Omitting the override builds the normal pin in plugkit.conf. Keep the two revisions in separate build trees when comparing them.
+From limiter1's root, use a clean build directory and leave FETCHCONTENT_SOURCE_DIR_PLUGKIT unset to test the normal pin in plugkit.conf. For a local Plugkit checkout, append `-DFETCHCONTENT_SOURCE_DIR_PLUGKIT="$PWD/../plugkit-src"` to the configure command. Keep the two revisions in separate build trees when comparing them.
 
 ```sh
-cmake -S . -B build-tp -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIMITER1_LTO=OFF \
-  -DFETCHCONTENT_SOURCE_DIR_PLUGKIT="$PWD/../plugkit-src"
+cmake -S . -B build-tp -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIMITER1_LTO=OFF
 cmake --build build-tp --target limiter1_engine_tests limiter1_VST3
 build-tp/tests/limiter1_engine_tests
 ```
 
-Run Plugkit's own [true-peak procedure](https://github.com/Patrick-M-Bourget/plugkit/issues/632) in that checkout (docs/TRUE-PEAK.md). Its 44.1/48/96 kHz C++ regression isolates the shared limiter. The engine tests here also cover the DC filter, Output Gain, latency, allocation and level history. A 200 ms release can leave tiny nonzero reduction after a second. The history test checks less than 0.0001 dB at that point and exact zero after four seconds.
+Run Plugkit's own [true-peak procedure](https://github.com/Patrick-M-Bourget/plugkit/blob/b878edb9607740b9c38d703f23f91992a47aef90/docs/TRUE-PEAK.md) in that checkout (docs/TRUE-PEAK.md). Its 44.1/48/96 kHz C++ regression isolates the shared limiter. The engine tests here also cover the DC filter, Output Gain, latency, allocation and level history. A 200 ms release can leave tiny nonzero reduction after a second. The history test checks less than 0.0001 dB at that point and exact zero after four seconds.
 
 ## Repeat the VST3 test
 

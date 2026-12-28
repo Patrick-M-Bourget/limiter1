@@ -2,7 +2,11 @@
 
 Tracked in [limiter1 #106](https://github.com/Patrick-M-Bourget/limiter1/issues/106) and [Plugkit #632](https://github.com/Patrick-M-Bourget/plugkit/issues/632). See [reproduction steps](README.md).
 
-Both limiter1 VST3 builds used limiter1 175fdd8, JUCE 9.0.3 and arm64 Release with LTO off. Plugkit changed from 5b1a65d to b290ca4 via a local CMake override. The production pin remains separate. Measurements used Pedalboard 0.9.26 and FFmpeg 9.0.2. REAPER 7.86 independently rendered the installed limiter1 and Pro-L 2. Their 64-tap burst readings matched the baseline and reference below to 0.001 dB.
+Both limiter1 VST3 builds used limiter1 175fdd8, JUCE 9.0.3 and arm64 Release with LTO off. Plugkit changed from 5b1a65d to b290ca4 via a local CMake override. Measurements used Pedalboard 0.9.26 and FFmpeg 9.0.2. REAPER 7.86 independently rendered the installed limiter1 and Pro-L 2. Their 64-tap burst readings matched the baseline and reference below to 0.001 dB.
+
+## Validation with the merged dependency
+
+The rerun at limiter1 f37b6c5 included the shared effect build from #108. CMake fetched Plugkit b878edb from plugkit.conf with the source override cleared. All 23 engine tests and three measurement tests passed. Fresh limiter1 and Pro-L 2 renders reproduced the candidate and reference PCM hashes in the evidence files. True Peak off remained sample-identical to the baseline with that mode off. The long-filter limitation below remains open.
 
 | Metric in dB | [Baseline](evidence/baseline.json) | [Candidate](evidence/candidate.json) | [Pro-L 2 v2.26](evidence/reference.json) |
 |---|---:|---:|---:|
