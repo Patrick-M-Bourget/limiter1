@@ -6,7 +6,7 @@ Full opens at 1100 × 700. The Level view pairs measured gain reduction with out
 
 Full places Link and Attack to the left of Gain, Release and Inflate to the right. The A on Release switches Auto Release. Clip sits on the upper right of Gain in both layouts. The footer view icon switches to Compact at 960 × 520. Gain moves beside DRIVE with an active Inflate reading below it. The session recalls the layout, display, Show Momentary and VU calibration.
 
-Unity (=) lives in Out. Delta (Δ) sits beside In, followed by Display for OUT scale and, in Level, history speed. Choose Off under History speed to freeze the Level graph. Style and Quality sit beside Out. The Quality popover lets you edit Lookahead and shows latency in milliseconds and samples. In Loudness, Display can show a second trace for Momentary. Unity and Delta are excluded when the host flags an offline render. Turn both off before real-time recording or export if the host does not flag the render. Global Bypass is at the right of the header.
+Unity (=) lives in Out. Delta (Δ) sits beside In, followed by Display for OUT scale and, in Level, history speed. Choose Off under History speed to freeze the Level graph. Style and Quality sit beside Out. The Quality popover lets you edit Lookahead and shows latency in milliseconds and samples. In Loudness, Display can show a second trace for Momentary. Click Unity or Delta, or focus the switch and press Return. Repeat to stop listening. Both stay selected when you close the window. Unity and Delta are excluded when the host flags an offline render. Turn both off before real-time recording or export if the host does not flag the render. Global Bypass is at the right of the header.
 
 ## Layout
 

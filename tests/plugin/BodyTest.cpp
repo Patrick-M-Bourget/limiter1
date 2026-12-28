@@ -666,6 +666,29 @@ TEST_CASE ("The display's Gain Reduction and Unity in Out and Delta in the foote
     CHECK (display.stateText().endsWith (" dB"));
 }
 
+TEST_CASE ("Delta and Unity help follows the active switch without leaving the control")
+{
+    Editor host;
+    auto& display = bodyOf (host).display();
+    auto& strip = editorOf (host).helpStrip();
+    const bool unity = GENERATE (true, false);
+    if (unity)
+    {
+        footerOf (host).outputReadout().onClick();
+        host.settleAnimations();
+    }
+    juce::Component& button = unity ? static_cast<juce::Component&> (display.unityButton()) : display.deltaButton();
+    REQUIRE (button.isShowing());
+    strip.showHelpOf (&button);
+    const auto idle = strip.shown();
+    CAPTURE (unity);
+    click (button);
+    REQUIRE (host.settleUntil ([&] { return strip.shown().text.contains ("Return"); }));
+    CHECK (button.getDescription() == strip.shown().text);
+    click (button);
+    CHECK (host.settleUntil ([&] { return strip.shown() == idle; }));
+}
+
 TEST_CASE ("Monitoring names the audible mode on every tab in Full and Compact")
 {
     Editor host;
