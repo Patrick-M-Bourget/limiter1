@@ -669,23 +669,19 @@ TEST_CASE ("The display's Gain Reduction and Unity in Out and Delta in the foote
 TEST_CASE ("Delta and Unity help follows the active switch without leaving the control")
 {
     Editor host;
-    // A native mouse-enter during startup can replace the help target chosen below.
-    const auto pointer = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
-    host.editor->setTopLeftPosition (pointer.translated (24, 24));
-    host.settle();
     auto& display = bodyOf (host).display();
     auto& strip = editorOf (host).helpStrip();
     const bool unity = GENERATE (true, false);
     if (unity)
-    {
         footerOf (host).outputReadout().onClick();
-        host.settleAnimations();
-    }
+    host.prepareStationaryHover();
     juce::Component& button = unity ? static_cast<juce::Component&> (display.unityButton()) : display.deltaButton();
     REQUIRE (button.isShowing());
     strip.showHelpOf (&button);
     const auto idle = strip.shown();
     CAPTURE (unity);
+    REQUIRE (idle.text.isNotEmpty());
+    REQUIRE (idle.text == button.getDescription());
     click (button);
     REQUIRE (host.settleUntil ([&] { return strip.shown().text.contains ("Return"); }));
     CHECK (button.getDescription() == strip.shown().text);

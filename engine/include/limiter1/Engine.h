@@ -99,7 +99,7 @@ private:
     // Hands the current settings to every stage, at once with snap.
     void apply (bool snap);
     // A piece of at most a run, from the run grid's runPosition.
-    void processPiece (AudioBlock piece, bool allowMonitoring);
+    void processPiece (AudioBlock piece, bool allowMonitoring, float meterGain);
     void endRun();
 
     Settings current;
