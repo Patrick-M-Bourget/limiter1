@@ -55,3 +55,7 @@ After both renders finish, check installed.tsv and pro-l.tsv for normalized and 
 ```
 
 If a host reports a different frame count, check bounds, tails and sample rate. Do not trim the output to force agreement. See [measured results and limitations](RESULTS.md).
+
+## Recorded material
+
+See [programme calibration, results and rerun commands](PROGRAMME.md) for the two mixes, vocal, guitar and percussion comparison.

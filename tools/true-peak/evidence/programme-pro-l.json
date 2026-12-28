@@ -1,0 +1,244 @@
+{
+  "role": "pro-l",
+  "settings": {
+    "gain": "<pedalboard.AudioProcessorParameter name=\"Gain\" discrete raw_value=0.433333 value=+13.00 dB range=(0.0, 30.0, 0.03)>",
+    "style": "<pedalboard.AudioProcessorParameter name=\"Style\" discrete raw_value=0.714286 value=\"Modern\" (8 valid string values)>",
+    "lookahead": "<pedalboard.AudioProcessorParameter name=\"Lookahead\" discrete raw_value=0.2 value=1.000 ms range=(0.0, 5.0, 0.005)>",
+    "attack": "<pedalboard.AudioProcessorParameter name=\"Attack\" discrete raw_value=0.407224 value=275.0 ms range=(0.0, 997.6, ~1.6608556149732618)>",
+    "release": "<pedalboard.AudioProcessorParameter name=\"Release\" discrete raw_value=0.387798 value=400.0 ms range=(0.0, 998.2, ~1.2524147727272728)>",
+    "channel_link_transients": "<pedalboard.AudioProcessorParameter name=\"Channel Link Transients\" discrete raw_value=0.375 value=75% range=(0.0, 100.0, 1.0)>",
+    "channel_link_release": "<pedalboard.AudioProcessorParameter name=\"Channel Link Release\" discrete raw_value=0.5 value=100% range=(0.0, 100.0, 1.0)>",
+    "channel_link_center": "<pedalboard.AudioProcessorParameter name=\"Channel Link Center\" discrete raw_value=0 value=\"Excluded\" (2 valid string values)>",
+    "channel_link_lfe": "<pedalboard.AudioProcessorParameter name=\"Channel Link LFE\" discrete raw_value=0 value=\"Excluded\" (2 valid string values)>",
+    "oversampling": "<pedalboard.AudioProcessorParameter name=\"Oversampling\" discrete raw_value=0 value=\"Off\" (6 valid string values)>",
+    "true_peak_limiting": "<pedalboard.AudioProcessorParameter name=\"True Peak Limiting\" discrete raw_value=1 value=On boolean (\"False\" and \"True\")>",
+    "dithering": "<pedalboard.AudioProcessorParameter name=\"Dithering\" discrete raw_value=0 value=\"Off\" (6 valid string values)>",
+    "noise_shaping": "<pedalboard.AudioProcessorParameter name=\"Noise Shaping\" discrete raw_value=0.666667 value=\"Optimized\" (4 valid string values)>",
+    "filter_dc_offset": "<pedalboard.AudioProcessorParameter name=\"Filter DC Offset\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "side_chain_triggering": "<pedalboard.AudioProcessorParameter name=\"Side Chain Triggering\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "unity_gain": "<pedalboard.AudioProcessorParameter name=\"Unity Gain\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "audition_limiting": "<pedalboard.AudioProcessorParameter name=\"Audition Limiting\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "bypass": "<pedalboard.AudioProcessorParameter name=\"Bypass\" discrete raw_value=0 value=\"Not Bypassed\" (2 valid string values)>",
+    "output_level": "<pedalboard.AudioProcessorParameter name=\"Output Level\" discrete raw_value=0.966667 value=-1.00 dBTP range=(-30.0, 0.0, 0.03)>",
+    "lock_output": "<pedalboard.AudioProcessorParameter name=\"Lock Output\" discrete raw_value=1 value=\"Locked\" (2 valid string values)>",
+    "receive_midi": "<pedalboard.AudioProcessorParameter name=\"Receive Midi\" discrete raw_value=0 value=Enabled boolean (\"True\" and \"False\")>",
+    "show_advanced": "<pedalboard.AudioProcessorParameter name=\"Show Advanced\" discrete raw_value=1 value=\"Show\" (2 valid string values)>",
+    "true_peak_metering": "<pedalboard.AudioProcessorParameter name=\"True Peak Metering\" discrete raw_value=1 value=\"Show True Peaks\" (2 valid string values)>",
+    "display_mode": "<pedalboard.AudioProcessorParameter name=\"Display Mode\" discrete raw_value=0 value=\"Slow Down\" (5 valid string values)>",
+    "meter_scale": "<pedalboard.AudioProcessorParameter name=\"Meter Scale\" discrete raw_value=0.333333 value=\"-48 dB\" (7 valid string values)>",
+    "loudness_time_scale": "<pedalboard.AudioProcessorParameter name=\"Loudness Time Scale\" discrete raw_value=0.5 value=\"Short Term\" (3 valid string values)>",
+    "loudness_meter_scale": "<pedalboard.AudioProcessorParameter name=\"Loudness Meter Scale\" discrete raw_value=0 value=\"Target +9\" (2 valid string values)>",
+    "loudness_meter_origin": "<pedalboard.AudioProcessorParameter name=\"Loudness Meter Origin\" discrete raw_value=0 value=\"Absolute\" (2 valid string values)>",
+    "loudness_meter_target": "<pedalboard.AudioProcessorParameter name=\"Loudness Meter Target\" discrete raw_value=0.766667 value=-14 range=(-60.0, 0.0, 0.1)>",
+    "loudness_integrated_peak_time_scale": "<pedalboard.AudioProcessorParameter name=\"Loudness Integrated Peak Time Scale\" discrete raw_value=0 value=\"Max Momentary\" (2 valid string values)>",
+    "loudness_recording": "<pedalboard.AudioProcessorParameter name=\"Loudness Recording\" discrete raw_value=1 value=\"Recording\" (2 valid string values)>",
+    "loudness_auto_reset": "<pedalboard.AudioProcessorParameter name=\"Loudness Auto-Reset\" discrete raw_value=0 value=Disabled boolean (\"False\" and \"True\")>",
+    "host_bypass": "<pedalboard.AudioProcessorParameter name=\"Host Bypass\" discrete raw_value=0 value=\"Not Bypassed\" (2 valid string values)>",
+    "internal": "<pedalboard.AudioProcessorParameter name=\"Internal\" discrete raw_value=0 value=\"-\" (1 valid string value)>",
+    "midi_cc": "<pedalboard.AudioProcessorParameter name=\"MIDI CC\" discrete raw_value=0 value=\"-\" (1 valid string value)>",
+    "pitch_bend": "<pedalboard.AudioProcessorParameter name=\"Pitch Bend\" discrete raw_value=0 value=\"-\" (1 valid string value)>",
+    "channel_pressure": "<pedalboard.AudioProcessorParameter name=\"Channel Pressure\" discrete raw_value=0 value=\"-\" (1 valid string value)>"
+  },
+  "calibration": [
+    [
+      15,
+      -6,
+      -6.020599913279626,
+      -6.020599913279625,
+      -6.0
+    ],
+    [
+      16,
+      -6,
+      -6.020597224454108,
+      -6.020601001763398,
+      -6.0
+    ],
+    [
+      17,
+      -6,
+      -6.020548477215151,
+      -6.020587242321466,
+      -6.0
+    ],
+    [
+      18,
+      -6,
+      -6.02059996956256,
+      -6.020599557300481,
+      -6.0
+    ],
+    [
+      19,
+      3,
+      2.984384914098182,
+      2.9843811242877387,
+      3.0
+    ],
+    [
+      20,
+      0,
+      -0.07899862961146709,
+      -0.07739391649486253,
+      -0.1
+    ],
+    [
+      21,
+      0,
+      -0.07531844737291847,
+      -0.07687752094367634,
+      -0.1
+    ],
+    [
+      22,
+      0,
+      -0.07849545544616207,
+      -0.0777577775767069,
+      -0.1
+    ],
+    [
+      23,
+      0,
+      -0.07531844737291847,
+      -0.07687752094367926,
+      -0.1
+    ]
+  ],
+  "gain_db": 11.999002204254005,
+  "ffmpeg": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+  "sndfile": "1.2.2",
+  "rows": [
+    {
+      "name": "mix-a",
+      "target": -10,
+      "input_sha256": "54dd95c304db90991729f576bbb3f46d94aea610008e457fd490aec4ac67c1a7",
+      "output_sha256": "3c6d1c84362c1f027884cd6bd52f4dc87c27e401fce6aaa533ff75f54e3093de",
+      "sample": -1.0010000467300415,
+      "peak64": -0.9448979315298973,
+      "peak256": -0.9509849070163695,
+      "ffmpeg": -1.0,
+      "rms_gain": 11.908778190612793
+    },
+    {
+      "name": "mix-a",
+      "target": -3,
+      "input_sha256": "6921d6b6cae1e02afb121cfc0e22eb3218ea757d1da776f4b61830df4360598d",
+      "output_sha256": "15036b46c7ee86f91171dc29509b3c36f9917fa4fb566f739f64219558f90a2d",
+      "sample": -1.0010000467300415,
+      "peak64": -0.9590728324717284,
+      "peak256": -0.942225185710952,
+      "ffmpeg": -1.0,
+      "rms_gain": 8.685190200805664
+    },
+    {
+      "name": "mix-b",
+      "target": -10,
+      "input_sha256": "6ba43977b170e5e13b2120c8657791d9cdd3bd97d19753225d99e7ee6e5072da",
+      "output_sha256": "e48bc9b1e3bcde8157c299dba6bb66858fb0a6b0ec3a4b45addef9b51f5b05de",
+      "sample": -1.0010000467300415,
+      "peak64": -0.9572262746478406,
+      "peak256": -0.8841167545187716,
+      "ffmpeg": -1.0,
+      "rms_gain": 11.923511505126953
+    },
+    {
+      "name": "mix-b",
+      "target": -3,
+      "input_sha256": "83b52213fae69cc9a13846f9fdc84bc2e2951f8191acf4b50673910449a19c27",
+      "output_sha256": "0415242b64845612993c3766d51d1e0aa82d3f68c1e282ddea972bd2fd73c751",
+      "sample": -1.0010000467300415,
+      "peak64": -0.9707828194624113,
+      "peak256": -0.8420489166068876,
+      "ffmpeg": -1.0,
+      "rms_gain": 8.828940391540527
+    },
+    {
+      "name": "vocal",
+      "target": -10,
+      "input_sha256": "fa6beaa69ddea89d6b5584aa5fa2bf8dfd91683045284e6c5934e124baf039fc",
+      "output_sha256": "2877bcc8d0903a6ddce51611b2d3b20c52dfa8daa9b71b26b00f63fcf2c9c958",
+      "sample": -1.0075801610946655,
+      "peak64": -0.9982786289442152,
+      "peak256": -0.998402549782962,
+      "ffmpeg": -1.0,
+      "rms_gain": 11.877718925476074
+    },
+    {
+      "name": "vocal",
+      "target": -3,
+      "input_sha256": "9f5d06e76580ef230b24def5e11c8c92ba001c2bfecaa6a3a88b86609a406442",
+      "output_sha256": "6b31e82fe5c43c38e2c829a1b26716d0751c3db264bf15266962b0192254239d",
+      "sample": -1.0010006427764893,
+      "peak64": -0.9975576647078221,
+      "peak256": -0.9934060971848759,
+      "ffmpeg": -1.0,
+      "rms_gain": 7.6892194747924805
+    },
+    {
+      "name": "guitar",
+      "target": -10,
+      "input_sha256": "1f4f643dbdb85d4f3262f8a5afb65a6ae759e6c05310334789e0dd5723504356",
+      "output_sha256": "02af2e3fb9760f48569eaa6516360dcdf74db1a8ca86c30ef972a96af7db3dbc",
+      "sample": -1.0034253597259521,
+      "peak64": -1.0008271082543676,
+      "peak256": -1.0008240861802604,
+      "ffmpeg": -1.0,
+      "rms_gain": 11.869863510131836
+    },
+    {
+      "name": "guitar",
+      "target": -3,
+      "input_sha256": "0aa0eb627d2db12e8a90de2ed0c2e3e6e3733624599dac192cdde9c5aed38940",
+      "output_sha256": "a15818c9866bd7284a7e3a5541aa4761fa34f048b7efb64333e28a82eb91a063",
+      "sample": -1.0014584064483643,
+      "peak64": -0.999321976702847,
+      "peak256": -0.9992343053252157,
+      "ffmpeg": -1.0,
+      "rms_gain": 9.140547752380371
+    },
+    {
+      "name": "brushes",
+      "target": -10,
+      "input_sha256": "cc5bc52f71b2cb2154577b572b94e069b545954b3ef1f3ca987f43ee9d630ade",
+      "output_sha256": "d5172d09b8848ffa7cb361ac9948250e2c6338833965e4a8e39421b7561707c7",
+      "sample": -1.0322309732437134,
+      "peak64": -1.0262892231606628,
+      "peak256": -1.0214661298614818,
+      "ffmpeg": -1.0,
+      "rms_gain": 11.787649154663086
+    },
+    {
+      "name": "brushes",
+      "target": -3,
+      "input_sha256": "679faf798b2f2c14236fd0790b9604f89ee81fed4117a7b276cc93c7fa3cecc7",
+      "output_sha256": "3274c9071a04443e518db203962decb0a16ee7f82c4b78404a8f86a2166df71c",
+      "sample": -1.0010006427764893,
+      "peak64": -0.983932556305904,
+      "peak256": -0.9591992261709082,
+      "ffmpeg": -1.0,
+      "rms_gain": 9.062606811523438
+    },
+    {
+      "name": "drums",
+      "target": -10,
+      "input_sha256": "55d3665acfc284056ef53b2d07a32a5e3e783fd84921a9f5a1e0e69407a942a8",
+      "output_sha256": "d10717f69d9f57651e10a605e5f1955cc61d7d70f55fc1cf8eca7b4a204f48a8",
+      "sample": -1.0010006427764893,
+      "peak64": -1.0010006414156458,
+      "peak256": -1.0010006414156458,
+      "ffmpeg": -1.0,
+      "rms_gain": 11.16091537475586
+    },
+    {
+      "name": "drums",
+      "target": -3,
+      "input_sha256": "bf06f442c5335f79a0eb7f2d51823b252a1956b54cdd881c6f13ea9d37098cf7",
+      "output_sha256": "9380aa69f892ece104ef861b39dac018b9dfeb27f2cb8fcd10ac59bc2b840988",
+      "sample": -1.0010006427764893,
+      "peak64": -0.989513586416487,
+      "peak256": -0.9829974625951539,
+      "ffmpeg": -1.0,
+      "rms_gain": 6.620399475097656
+    }
+  ]
+}
