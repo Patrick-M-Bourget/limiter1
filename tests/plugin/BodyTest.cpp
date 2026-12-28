@@ -669,6 +669,10 @@ TEST_CASE ("The display's Gain Reduction and Unity in Out and Delta in the foote
 TEST_CASE ("Delta and Unity help follows the active switch without leaving the control")
 {
     Editor host;
+    // A native mouse-enter during startup can replace the help target chosen below.
+    const auto pointer = juce::Desktop::getInstance().getMainMouseSource().getScreenPosition().roundToInt();
+    host.editor->setTopLeftPosition (pointer.translated (24, 24));
+    host.settle();
     auto& display = bodyOf (host).display();
     auto& strip = editorOf (host).helpStrip();
     const bool unity = GENERATE (true, false);
