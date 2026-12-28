@@ -112,6 +112,27 @@ TEST_CASE ("Global Bypass passes the input delayed by exactly the Engine's laten
         REQUIRE (output[i] == input[i - latency]);
 }
 
+TEST_CASE ("The first Global Bypass fade sample uses the untrimmed input from before the switch")
+{
+    auto settings = layout (2);
+    settings.inputPan = 1.0; // Mute the processed left channel. Only bypass can reproduce its impulse.
+    limiter1::Engine engine;
+    engine.setSettings (settings);
+    engine.prepare (48000.0, blockSize, 2);
+
+    const auto latency = static_cast<std::size_t> (limiter1::Engine::latencySamplesFor (settings, 48000.0));
+    REQUIRE (latency > 0);
+    std::vector<float> input (2 * blockSize + latency + 3);
+    input[input.size() - latency] = 0.25f;
+    CHECK (play (engine, input).back() == 0.0f);
+
+    settings.globalBypass = true;
+    engine.setSettings (settings);
+    const auto output = play (engine, std::vector<float> (2));
+    CHECK (output.front() > 0.0f);
+    CHECK (output.back() == 0.0f);
+}
+
 TEST_CASE ("The output falls silent within the Engine's tail once the input stops, with Global Bypass on or off")
 {
     const double sampleRate = GENERATE (44100.0, 48000.0, 96000.0, 192000.0);
