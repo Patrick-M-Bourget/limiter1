@@ -10,10 +10,11 @@ Unity (=) lives in Out. Delta (Δ) sits beside In, followed by Display for OUT s
 
 ## Layout
 
-- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it): Input trim and pan, the DC filter, plugkit's two-stage limiter with Inflate, Curve and Clip, aligned Mix and the shared Output section, played inside the limiter just before its catch so nothing passes the Ceiling, Dither and Global Bypass. It reports its latency (Lookahead, Oversampling and True Peak) and the level records the editor reads.
+- `engine/`: the DSP Engine, plain C++ with no JUCE (the `engine_has_no_juce` test checks it): Input trim and pan, the DC filter, plugkit's two-stage limiter with Inflate, Curve and Clip, aligned Mix and the shared Output section, played inside the limiter just before its final peak catch, Dither and Global Bypass. It reports its latency (Lookahead, Oversampling and True Peak) and the level records the editor reads.
 - `plugin/` hosts the processor, parameters and session. `Body.cpp` connects the shared PlugKit display, meters and controls. `PluginEditor.cpp` wires the header and footer.
 - `presets/factory/`: the eleven Factory Presets, in five groups, bundled into the plugin.
 - `tests/`: the Engine tests, the Plugin Shell tests on plugkit's editor harness, and the host check that plugkit's `validate` stage runs on the built VST3 and AU.
+- [True Peak regression and Pro-L 2 comparison](tools/true-peak/README.md) covers the offline VST3 test, the REAPER cross-check and reference measurements.
 
 ## What plugkit offers
 
