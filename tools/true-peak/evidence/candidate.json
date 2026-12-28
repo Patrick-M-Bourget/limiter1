@@ -1,0 +1,64 @@
+{
+  "full_ref_db": -1.0843739815979836,
+  "tones": {
+    "sample_db": -1.299999475479126,
+    "ref_db": -1.2973404189765079,
+    "rms_db": -4.326096643692486
+  },
+  "bursts": {
+    "sample_db": -1.299999475479126,
+    "ref_db": -1.0843739815979836,
+    "rms_db": -24.90305119212863
+  },
+  "bandlimited": {
+    "sample_db": -1.3551406860351562,
+    "ref_db": -1.2879615876070578,
+    "rms_db": -12.042752579796026
+  },
+  "quiet": {
+    "sample_db": -18.000865936279297,
+    "ref_db": -18.000438679803434,
+    "rms_db": -21.01247982576328
+  },
+  "sustained": {
+    "sample_db": -1.3017164468765259,
+    "ref_db": -1.3012032466648802,
+    "rms_db": -4.311305700326117
+  },
+  "quiet_gain_db": 11.997820130876534,
+  "ffmpeg_db": -1.3,
+  "settings": {
+    "gain_db": "<pedalboard.AudioProcessorParameter name=\"Gain\" label=\"dB\" discrete raw_value=0.5 value=12.0 range=(0.0, 24.0, 0.1)>",
+    "ceiling_db": "<pedalboard.AudioProcessorParameter name=\"Ceiling\" label=\"dB\" discrete raw_value=0.916667 value=-1.00 range=(-12.0, 0.0, ~0.015)>",
+    "style": "<pedalboard.AudioProcessorParameter name=\"Style\" discrete raw_value=0 value=\"Transparent\" (5 valid string values)>",
+    "target": "<pedalboard.AudioProcessorParameter name=\"Target\" discrete raw_value=0 value=\"Streaming\" (7 valid string values)>",
+    "attack_ms": "<pedalboard.AudioProcessorParameter name=\"Attack\" label=\"ms\" discrete raw_value=0.447214 value=2.00 range=(0.0, 10.0, ~0.015)>",
+    "release_ms": "<pedalboard.AudioProcessorParameter name=\"Release\" label=\"ms\" discrete raw_value=0.76701 value=200.0 range=(1.0, 1000.0, ~3.5)>",
+    "auto_release": "<pedalboard.AudioProcessorParameter name=\"Auto Release\" discrete raw_value=1 value=On boolean (\"False\" and \"True\")>",
+    "transient_link": "<pedalboard.AudioProcessorParameter name=\"Transient Link\" label=\"%\" discrete raw_value=1 value=100.0 range=(0.0, 100.0, 0.1)>",
+    "release_link": "<pedalboard.AudioProcessorParameter name=\"Release Link\" label=\"%\" discrete raw_value=1 value=100.0 range=(0.0, 100.0, 0.1)>",
+    "true_peak": "<pedalboard.AudioProcessorParameter name=\"True Peak\" discrete raw_value=1 value=On boolean (\"False\" and \"True\")>",
+    "oversampling": "<pedalboard.AudioProcessorParameter name=\"Oversampling\" discrete raw_value=0.666667 value=\"4x\" (4 valid string values)>",
+    "lookahead_ms": "<pedalboard.AudioProcessorParameter name=\"Lookahead\" label=\"ms\" discrete raw_value=0.2 value=1.00 range=(0.0, 5.0, 0.01)>",
+    "inflate_effect": "<pedalboard.AudioProcessorParameter name=\"Inflate Effect\" label=\"%\" discrete raw_value=0 value=0.0 range=(0.0, 100.0, 0.1)>",
+    "inflate_curve": "<pedalboard.AudioProcessorParameter name=\"Inflate Curve\" discrete raw_value=0.5 value=0.0 range=(-50.0, 50.0, 0.1)>",
+    "clip_db": "<pedalboard.AudioProcessorParameter name=\"Clip\" label=\"dB\" discrete raw_value=0 value=\"Off\" (62 valid string values)>",
+    "dither": "<pedalboard.AudioProcessorParameter name=\"Dither\" discrete raw_value=0 value=\"Off\" (3 valid string values)>",
+    "noise_shaping": "<pedalboard.AudioProcessorParameter name=\"Noise Shaping\" discrete raw_value=0.5 value=\"Light\" (3 valid string values)>",
+    "dc_filter": "<pedalboard.AudioProcessorParameter name=\"DC Filter\" discrete raw_value=1 value=On boolean (\"False\" and \"True\")>",
+    "output_gain_db": "<pedalboard.AudioProcessorParameter name=\"Output Gain\" label=\"dB\" discrete raw_value=0.5 value=0.00 range=(-inf, 36.0, ~inf)>",
+    "output_pan": "<pedalboard.AudioProcessorParameter name=\"Output Pan\" label=\"%\" discrete raw_value=0.5 value=0.0 range=(-100.0, 100.0, 0.2)>",
+    "pan_mode": "<pedalboard.AudioProcessorParameter name=\"Pan Mode\" discrete raw_value=0 value=\"L/R\" (2 valid string values)>",
+    "phase_invert": "<pedalboard.AudioProcessorParameter name=\"Phase Invert\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "global_bypass": "<pedalboard.AudioProcessorParameter name=\"Global Bypass\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "input_gain_db": "<pedalboard.AudioProcessorParameter name=\"Input Gain\" label=\"dB\" discrete raw_value=0.5 value=0.00 range=(-24.0, 24.0, ~0.045)>",
+    "input_pan": "<pedalboard.AudioProcessorParameter name=\"Input Pan\" label=\"%\" discrete raw_value=0.5 value=0.0 range=(-100.0, 100.0, 0.2)>",
+    "mix": "<pedalboard.AudioProcessorParameter name=\"Mix\" label=\"%\" discrete raw_value=1 value=100.0 range=(0.0, 100.0, 0.1)>",
+    "custom_target_lufs": "<pedalboard.AudioProcessorParameter name=\"Custom Target\" label=\"LUFS\" discrete raw_value=0.709677 value=-14.0 range=(-36.0, -5.0, 0.1)>",
+    "bypass": "<pedalboard.AudioProcessorParameter name=\"Bypass\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>"
+  },
+  "source": "limiter1.vst3",
+  "role": "limiter1",
+  "input_sha256": "05da2961aa223484e0d9d37072ef99e260bcfc85dca938137e9844c7e066f0df",
+  "pcm_sha256": "fc942ecece9f35499e402648b3467b76ee58f6a42c4761b3c31d4a784fe45b59"
+}

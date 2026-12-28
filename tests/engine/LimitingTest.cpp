@@ -184,7 +184,7 @@ TEST_CASE ("Delta plays what the limiter takes away: the input after Gain, less 
 TEST_CASE ("The level history holds one record per run, Gain Reduction where the limiter works and none where it doesn't")
 {
     const double sampleRate = 48000.0;
-    // Loud's fast release, without Auto release, so the release has let go well within the quiet second.
+    // Loud uses a fast main release. The final true-peak catch has its own 200 ms release.
     Settings settings;
     settings.gainDb = 12.0;
     settings.style = limiter1::Style::loud;
@@ -197,9 +197,10 @@ TEST_CASE ("The level history holds one record per run, Gain Reduction where the
 
     std::vector<limiter1::LevelRecord> records;
     std::vector<limiter1::LevelRecord> read (static_cast<std::size_t> (engine.levelHistoryCapacity()));
-    auto input = music (sampleRate, 2.0);
-    // Half a second of the music, then a second and a half quiet enough to pass untouched.
-    for (std::size_t i = input.left.size() / 4; i < input.left.size(); ++i)
+    auto input = music (sampleRate, 5.0);
+    // Keep the loud section at half a second, then let both release stages settle.
+    const auto drop = static_cast<std::size_t> (sampleRate / 2);
+    for (std::size_t i = drop; i < input.left.size(); ++i)
     {
         input.left[i] *= 0.01f;
         input.right[i] *= 0.01f;
@@ -213,9 +214,9 @@ TEST_CASE ("The level history holds one record per run, Gain Reduction where the
     }
     CHECK (records.size() == input.left.size() / plugkit::runSamples);
 
-    const auto quarter = records.size() / 4;
+    const auto loudRuns = drop / plugkit::runSamples;
     double loudestReduction = 0.0;
-    for (std::size_t r = 0; r < quarter; ++r)
+    for (std::size_t r = 0; r < loudRuns; ++r)
     {
         const auto& record = records[r];
         loudestReduction = std::max (loudestReduction, record.gainReductionDb);
@@ -223,11 +224,15 @@ TEST_CASE ("The level history holds one record per run, Gain Reduction where the
         CHECK (record.gainReductionDb >= std::max (record.transientDb, record.releaseDb));
     }
     CHECK (loudestReduction > 6.0);
-    // Once the release has let go, a second after the music drops, nothing is reduced and the output is the input.
-    for (std::size_t r = quarter + records.size() / 2; r < records.size(); ++r)
+    // After one second the residual is tiny. Require exact rest after four seconds (20 catch time constants).
+    const auto runsPerSecond = static_cast<std::size_t> (sampleRate) / plugkit::runSamples;
+    for (std::size_t r = loudRuns + runsPerSecond; r < records.size(); ++r)
     {
         const auto& record = records[r];
-        CHECK (record.gainReductionDb == 0.0);
+        CHECK (record.gainReductionDb >= 0.0);
+        CHECK (record.gainReductionDb < 0.0001);
+        if (r >= loudRuns + 4 * runsPerSecond)
+            CHECK (record.gainReductionDb == 0.0);
         CHECK_THAT (record.leftOutputDb, WithinAbs (record.leftInputDb, 0.01));
         CHECK_THAT (record.rightOutputDb, WithinAbs (record.rightInputDb, 0.01));
     }

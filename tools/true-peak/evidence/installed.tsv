@@ -1,0 +1,27 @@
+0	Gain	0.5	12.0
+1	Ceiling	0.91666668653488	-1.00
+2	Style	0	Transparent
+3	Target	0	Streaming
+4	Attack	0.44721359014511	2.00
+5	Release	0.767009973526	200.0
+6	Auto Release	1	On
+7	Transient Link	1	100.0
+8	Release Link	1	100.0
+9	True Peak	1	On
+10	Oversampling	0.66666668653488	4x
+11	Lookahead	0.20000000298023	1.00
+12	Inflate Effect	0	0.0
+13	Inflate Curve	0.5	0.0
+14	Clip	0	Off
+15	Dither	0	Off
+16	Noise Shaping	0.5	Light
+17	DC Filter	1	On
+18	Output Gain	0.5	0.00
+19	Output Pan	0.5	0.0
+20	Pan Mode	0	L/R
+21	Phase Invert	0	Off
+22	Global Bypass	0	Off
+23	Bypass	0	Off
+24	Bypass	0	normal
+25	Wet	1	100
+26	Delta	0	normal

@@ -1,0 +1,73 @@
+{
+  "full_ref_db": -0.6907484158394115,
+  "tones": {
+    "sample_db": -1.0010006427764893,
+    "ref_db": -0.9901826913147391,
+    "rms_db": -4.101465978079158
+  },
+  "bursts": {
+    "sample_db": -1.0009994506835938,
+    "ref_db": -0.6907484158394115,
+    "rms_db": -23.0549082538587
+  },
+  "bandlimited": {
+    "sample_db": -1.0010000467300415,
+    "ref_db": -0.9686079101779642,
+    "rms_db": -12.226191674836315
+  },
+  "quiet": {
+    "sample_db": -18.001001358032227,
+    "ref_db": -18.001000833349366,
+    "rms_db": -21.01160159585222
+  },
+  "sustained": {
+    "sample_db": -1.035675048828125,
+    "ref_db": -1.0356750811782625,
+    "rms_db": -4.045974238190512
+  },
+  "quiet_gain_db": 11.998698360787593,
+  "ffmpeg_db": -0.9,
+  "settings": {
+    "gain": "<pedalboard.AudioProcessorParameter name=\"Gain\" discrete raw_value=0.433333 value=+13.00 dB range=(0.0, 30.0, 0.03)>",
+    "style": "<pedalboard.AudioProcessorParameter name=\"Style\" discrete raw_value=0.714286 value=\"Modern\" (8 valid string values)>",
+    "lookahead": "<pedalboard.AudioProcessorParameter name=\"Lookahead\" discrete raw_value=0.2 value=1.000 ms range=(0.0, 5.0, 0.005)>",
+    "attack": "<pedalboard.AudioProcessorParameter name=\"Attack\" discrete raw_value=0.407224 value=275.0 ms range=(0.0, 997.6, ~1.6608556149732618)>",
+    "release": "<pedalboard.AudioProcessorParameter name=\"Release\" discrete raw_value=0.387798 value=400.0 ms range=(0.0, 998.2, ~1.2524147727272728)>",
+    "channel_link_transients": "<pedalboard.AudioProcessorParameter name=\"Channel Link Transients\" discrete raw_value=0.375 value=75% range=(0.0, 100.0, 1.0)>",
+    "channel_link_release": "<pedalboard.AudioProcessorParameter name=\"Channel Link Release\" discrete raw_value=0.5 value=100% range=(0.0, 100.0, 1.0)>",
+    "channel_link_center": "<pedalboard.AudioProcessorParameter name=\"Channel Link Center\" discrete raw_value=0 value=\"Excluded\" (2 valid string values)>",
+    "channel_link_lfe": "<pedalboard.AudioProcessorParameter name=\"Channel Link LFE\" discrete raw_value=0 value=\"Excluded\" (2 valid string values)>",
+    "oversampling": "<pedalboard.AudioProcessorParameter name=\"Oversampling\" discrete raw_value=0 value=\"Off\" (6 valid string values)>",
+    "true_peak_limiting": "<pedalboard.AudioProcessorParameter name=\"True Peak Limiting\" discrete raw_value=1 value=On boolean (\"False\" and \"True\")>",
+    "dithering": "<pedalboard.AudioProcessorParameter name=\"Dithering\" discrete raw_value=0 value=\"Off\" (6 valid string values)>",
+    "noise_shaping": "<pedalboard.AudioProcessorParameter name=\"Noise Shaping\" discrete raw_value=0.666667 value=\"Optimized\" (4 valid string values)>",
+    "filter_dc_offset": "<pedalboard.AudioProcessorParameter name=\"Filter DC Offset\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "side_chain_triggering": "<pedalboard.AudioProcessorParameter name=\"Side Chain Triggering\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "unity_gain": "<pedalboard.AudioProcessorParameter name=\"Unity Gain\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "audition_limiting": "<pedalboard.AudioProcessorParameter name=\"Audition Limiting\" discrete raw_value=0 value=Off boolean (\"False\" and \"True\")>",
+    "bypass": "<pedalboard.AudioProcessorParameter name=\"Bypass\" discrete raw_value=0 value=\"Not Bypassed\" (2 valid string values)>",
+    "output_level": "<pedalboard.AudioProcessorParameter name=\"Output Level\" discrete raw_value=0.966667 value=-1.00 dBTP range=(-30.0, 0.0, 0.03)>",
+    "lock_output": "<pedalboard.AudioProcessorParameter name=\"Lock Output\" discrete raw_value=1 value=\"Locked\" (2 valid string values)>",
+    "receive_midi": "<pedalboard.AudioProcessorParameter name=\"Receive Midi\" discrete raw_value=0 value=Enabled boolean (\"True\" and \"False\")>",
+    "show_advanced": "<pedalboard.AudioProcessorParameter name=\"Show Advanced\" discrete raw_value=1 value=\"Show\" (2 valid string values)>",
+    "true_peak_metering": "<pedalboard.AudioProcessorParameter name=\"True Peak Metering\" discrete raw_value=1 value=\"Show True Peaks\" (2 valid string values)>",
+    "display_mode": "<pedalboard.AudioProcessorParameter name=\"Display Mode\" discrete raw_value=0 value=\"Slow Down\" (5 valid string values)>",
+    "meter_scale": "<pedalboard.AudioProcessorParameter name=\"Meter Scale\" discrete raw_value=0.333333 value=\"-48 dB\" (7 valid string values)>",
+    "loudness_time_scale": "<pedalboard.AudioProcessorParameter name=\"Loudness Time Scale\" discrete raw_value=0.5 value=\"Short Term\" (3 valid string values)>",
+    "loudness_meter_scale": "<pedalboard.AudioProcessorParameter name=\"Loudness Meter Scale\" discrete raw_value=0 value=\"Target +9\" (2 valid string values)>",
+    "loudness_meter_origin": "<pedalboard.AudioProcessorParameter name=\"Loudness Meter Origin\" discrete raw_value=0 value=\"Absolute\" (2 valid string values)>",
+    "loudness_meter_target": "<pedalboard.AudioProcessorParameter name=\"Loudness Meter Target\" discrete raw_value=0.766667 value=-14 range=(-60.0, 0.0, 0.1)>",
+    "loudness_integrated_peak_time_scale": "<pedalboard.AudioProcessorParameter name=\"Loudness Integrated Peak Time Scale\" discrete raw_value=0 value=\"Max Momentary\" (2 valid string values)>",
+    "loudness_recording": "<pedalboard.AudioProcessorParameter name=\"Loudness Recording\" discrete raw_value=1 value=\"Recording\" (2 valid string values)>",
+    "loudness_auto_reset": "<pedalboard.AudioProcessorParameter name=\"Loudness Auto-Reset\" discrete raw_value=0 value=Disabled boolean (\"False\" and \"True\")>",
+    "host_bypass": "<pedalboard.AudioProcessorParameter name=\"Host Bypass\" discrete raw_value=0 value=\"Not Bypassed\" (2 valid string values)>",
+    "internal": "<pedalboard.AudioProcessorParameter name=\"Internal\" discrete raw_value=0 value=\"-\" (1 valid string value)>",
+    "midi_cc": "<pedalboard.AudioProcessorParameter name=\"MIDI CC\" discrete raw_value=0 value=\"-\" (1 valid string value)>",
+    "pitch_bend": "<pedalboard.AudioProcessorParameter name=\"Pitch Bend\" discrete raw_value=0 value=\"-\" (1 valid string value)>",
+    "channel_pressure": "<pedalboard.AudioProcessorParameter name=\"Channel Pressure\" discrete raw_value=0 value=\"-\" (1 valid string value)>"
+  },
+  "source": "FabFilter Pro-L 2.vst3",
+  "role": "pro-l",
+  "input_sha256": "05da2961aa223484e0d9d37072ef99e260bcfc85dca938137e9844c7e066f0df",
+  "pcm_sha256": "c21e0cf1df527a7d762d24f4e917ab01439aac50ad1576bf62634cd34a69e803"
+}
