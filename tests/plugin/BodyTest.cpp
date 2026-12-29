@@ -612,6 +612,37 @@ TEST_CASE ("Dither is one dropdown that sets Noise Shaping with it, as one undo 
     CHECK (chip.getButtonText() == "24 bit (Flat)");
 }
 
+TEST_CASE ("Dither Off survives recall")
+{
+    Editor host;
+    auto& chip = footerOf (host).qualityPopover().ditherSelector().chip();
+    chip.pick (plugkit::ui::QualityPopover::ditherCode (static_cast<int> (limiter1::DitherDepth::bits16), static_cast<int> (limiter1::NoiseShaping::strong)));
+    CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::bits16));
+    CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
+    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "16 bit (Strong)"; }));
+    // Off keeps the Noise Shaping for next time.
+    chip.pick (0);
+    CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::off));
+    CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
+    const auto session = savedSession (host.processor);
+
+    Editor restored;
+    restored.set (ids::ditherId, static_cast<float> (limiter1::DitherDepth::bits24));
+    restored.set (ids::noiseShapingId, static_cast<float> (limiter1::NoiseShaping::flat));
+    CHECK (restored.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::bits24));
+    CHECK (restored.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::flat));
+    restored.processor.setStateInformation (session.getData(), static_cast<int> (session.getSize()));
+    restored.settle();
+    CHECK (restored.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::off));
+    CHECK (restored.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
+    auto& footer = footerOf (restored);
+    click (footer.qualityReadout());
+    restored.settle();
+    auto& card = footer.qualityPopover();
+    REQUIRE (card.isOpen());
+    CHECK (card.ditherSelector().chip().getButtonText() == "Off");
+}
+
 TEST_CASE ("The bar's view icon and the UI Scale menu's View section switch the view, and each follows the other")
 {
     Editor host;
