@@ -643,6 +643,42 @@ TEST_CASE ("Dither Off survives recall")
     CHECK (card.ditherSelector().chip().getButtonText() == "Off");
 }
 
+TEST_CASE ("Dither Off undo and redo")
+{
+    Editor host;
+    auto& chip = footerOf (host).qualityPopover().ditherSelector().chip();
+    auto& history = host.processor.session().editHistory();
+    chip.pick (plugkit::ui::QualityPopover::ditherCode (static_cast<int> (limiter1::DitherDepth::bits16), static_cast<int> (limiter1::NoiseShaping::strong)));
+    CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::bits16));
+    CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
+    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "16 bit (Strong)"; }));
+    CHECK (chip.getButtonText() == "16 bit (Strong)");
+    const auto strongSteps = history.undoSteps();
+
+    chip.pick (0);
+    CHECK (history.undoSteps() == strongSteps + 1);
+    CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::off));
+    CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
+    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "Off"; }));
+    CHECK (chip.getButtonText() == "Off");
+
+    REQUIRE (history.canUndo());
+    history.undo();
+    CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::bits16));
+    CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
+    CHECK (history.undoSteps() == strongSteps);
+    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "16 bit (Strong)"; }));
+    CHECK (chip.getButtonText() == "16 bit (Strong)");
+
+    REQUIRE (history.canRedo());
+    history.redo();
+    CHECK (host.value (ids::ditherId) == static_cast<float> (limiter1::DitherDepth::off));
+    CHECK (host.value (ids::noiseShapingId) == static_cast<float> (limiter1::NoiseShaping::strong));
+    CHECK (history.undoSteps() == strongSteps + 1);
+    REQUIRE (host.settleUntil ([&] { return chip.getButtonText() == "Off"; }));
+    CHECK (chip.getButtonText() == "Off");
+}
+
 TEST_CASE ("The bar's view icon and the UI Scale menu's View section switch the view, and each follows the other")
 {
     Editor host;
