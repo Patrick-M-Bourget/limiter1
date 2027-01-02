@@ -640,7 +640,20 @@ TEST_CASE ("Dither Off survives recall")
     restored.settle();
     auto& card = footer.qualityPopover();
     REQUIRE (card.isOpen());
-    CHECK (card.ditherSelector().chip().getButtonText() == "Off");
+    auto& restoredChip = card.ditherSelector().chip();
+    CHECK (restoredChip.getButtonText() == "Off");
+
+    // The host can turn Dither back on without writing Noise Shaping again.
+    const auto depth = static_cast<int> (limiter1::DitherDepth::bits24);
+    const auto shaping = static_cast<int> (limiter1::NoiseShaping::strong);
+    const auto expectedCode = plugkit::ui::QualityPopover::ditherCode (depth, shaping);
+    restored.set (ids::ditherId, static_cast<float> (depth));
+    CHECK (restored.value (ids::ditherId) == static_cast<float> (depth));
+    CHECK (restored.value (ids::noiseShapingId) == static_cast<float> (shaping));
+    CHECK (restoredChip.choiceConfig().shown() == expectedCode);
+    const auto expectedText = plugkit::ui::QualityPopover::ditherText (expectedCode);
+    REQUIRE (restored.settleUntil ([&] { return restoredChip.getButtonText() == expectedText; }));
+    CHECK (restored.value (ids::noiseShapingId) == static_cast<float> (shaping));
 }
 
 TEST_CASE ("Dither Off undo and redo")
